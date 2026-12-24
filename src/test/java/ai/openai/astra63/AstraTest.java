@@ -1,0 +1,178 @@
+package ai.openai.astra63;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.ServiceLoader;
+import org.junit.jupiter.api.Test;
+import se.hirt.searobots.api.*;
+import se.hirt.searobots.engine.LeaguePreflight;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AstraTest {
+    private static final TerrainMap SEA = new TerrainMap(new double[]{-500, -500, -500, -500},
+            2, 2, -7000, -7000, 14000);
+    private static final MatchContext WORLD = new MatchContext(MatchConfig.withDefaults(7), SEA,
+            List.of(), new CurrentField(List.of()));
+
+    @Test
+    void compilesAgainstApiAlone() throws IOException {
+        var report = LeaguePreflight.check(Path.of("src/main/java"), Astra.class.getName(), false);
+        assertTrue(report.passed(), report.errors().toString());
+    }
+
+    @Test
+    void serviceRegistrationAndIndependentSeekers() {
+        assertTrue(ServiceLoader.load(SubmarineController.class).stream().anyMatch(p -> p.type() == Astra.class));
+        var sub = new Astra();
+        assertEquals("A6", sub.shortName());
+        assertInstanceOf(AstraTorpedo.class, sub.createTorpedoController());
+        assertNotSame(sub.createTorpedoController(), sub.createTorpedoController());
+    }
+
+    @Test
+    void slantRangeIsNotHorizontalRange() {
+        var fix = Track.project(new Vec3(12, 9, -100), echo(Math.PI / 2, 100, -160));
+        assertEquals(92, fix.x(), 1e-8);
+        assertEquals(9, fix.y(), 1e-8);
+        assertEquals(-160, fix.z());
+        assertTrue(Double.isFinite(Track.project(Vec3.ZERO, echo(0, 30, -40)).length()));
+    }
+
+    @Test
+    void recoversGroundMotionAndLimitsCoasting() {
+        var track = new Track(Vec3.ZERO, Vec3.ZERO, 0);
+        for (int i = 0; i < 80; i++) {
+            track.observe(new Vec3(5 * i, -9 * i, -100), 500, i, true);
+        }
+        assertEquals(5, track.velocity().x(), 0.001);
+        assertEquals(-9, track.velocity().y(), 0.001);
+        assertEquals(400, track.at(80).x(), 0.001);
+        assertEquals(track.at(124), track.at(1000));
+    }
+
+    @Test
+    void solvesCrossingInterceptAndBrakesBeforeOvershoot() {
+        assertEquals(10, Track.intercept(new Vec3(0, 200, 0), new Vec3(15, 0, 0), 25), 1e-9);
+        assertEquals(0.1, Track.wrap(0.1 - 2 * Math.PI), 1e-9);
+        assertTrue(AstraTorpedo.fin(0.08, 0.1, 10) < 0);
+        assertTrue(AstraTorpedo.fin(0.08, 0, 10) > 0);
+    }
+
+    @Test
+    void firesOnlyOnVesselEchoAndResetsBetweenMatches() {
+        var sub = new Astra();
+        var output = new Orders();
+        sub.onMatchStart(WORLD);
+        var torpedo = new SonarContact(0, 60, 2000, true, 20, 0.01, 40, 0, 1,
+                Double.NaN, -80, SonarContact.Classification.TORPEDO);
+        sub.onTick(new Sounding(0, List.of(torpedo)), output);
+        assertNull(output.shot);
+        var contact = new Sounding(1, List.of(echo(0, 2000, -80)));
+        sub.onTick(contact, output);
+        assertNotNull(output.shot);
+        var mission = Mission.decode(output.shot.missionData());
+        assertEquals(new Vec3(0, 2000, -80), mission.position());
+        output.shot = null;
+        sub.onTick(new Sounding(2, List.of()), output);
+        assertNull(output.shot);
+        sub.onMatchStart(WORLD);
+        sub.onTick(contact, output);
+        assertNotNull(output.shot);
+    }
+
+    @Test
+    void seekerRejectsNearbyLaunchEchoAndSteersTowardMovingContact() {
+        var seeker = new AstraTorpedo();
+        var location = new Vec3(0, 0, -80);
+        var mission = new Mission(new Vec3(0, 1200, -80), new Vec3(5, 0, 0));
+        seeker.onLaunch(new TorpedoLaunchContext(WORLD.config(), SEA, location, 0, 0, mission.encode()));
+        var orders = new Fins();
+        var ownEcho = echo(Math.PI, 50, -80);
+        seeker.onTick(new Pulse(List.of(ownEcho)), orders);
+        assertTrue(orders.aim.y() > 1100);
+        assertTrue(orders.rudder > 0);
+        var enemyEcho = echo(0.07, 1150, -105);
+        seeker.onTick(new Pulse(List.of(ownEcho, enemyEcho)), orders);
+        assertTrue(orders.aim.z() < -100);
+        assertTrue(orders.planes < 0);
+        assertEquals(1, orders.throttle);
+    }
+
+    private record Pulse(List<SonarContact> activeSonarReturns) implements TorpedoInput {
+        @Override public long tick() { return 150; }
+        @Override public double deltaTimeSeconds() { return 0.02; }
+        @Override public Pose self() { return Pose.at(0, 0, -80, 0); }
+        @Override public Velocity velocity() { return new Velocity(new Vec3(0, 20, 0), Vec3.ZERO); }
+        @Override public double speed() { return 20; }
+        @Override public double fuelRemaining() { return 240; }
+    }
+
+    private static final class Fins implements TorpedoOutput {
+        Vec3 aim;
+        double rudder, planes, throttle;
+        @Override public void setRudder(double value) { rudder = value; }
+        @Override public void setSternPlanes(double value) { planes = value; }
+        @Override public void setThrottle(double value) { throttle = value; }
+        @Override public void publishTarget(double x, double y, double z) { aim = new Vec3(x, y, z); }
+    }
+
+    @Test
+    void routesAroundAnIslandAndClearsTheRouteForANewGoal() {
+        int n = 81;
+        double[] heights = new double[n * n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                heights[y * n + x] = Math.hypot(x - 40, y - 40) < 7 ? 25 : -400;
+            }
+        }
+        var island = new TerrainMap(heights, n, n, -4000, -4000, 100);
+        var helm = new Helm(new MatchContext(WORLD.config(), island, List.of(), WORLD.currentField()));
+        var start = new Vec3(0, -2500, -30);
+        var goal = new Vec3(0, 2500, -30);
+        var step = helm.passage(start, goal, 0);
+        assertTrue(Math.abs(step.x()) > 100, "A direct course would cross land");
+        var clear = new Vec3(2200, -2500, -30);
+        assertEquals(clear, helm.passage(start, clear, 1));
+    }
+
+    @Test
+    void backsOutWithReversedRudderWhenTheBowIsBlocked() {
+        // A shelf immediately north of the stopped boat leaves no safe forward turn.
+        int n = 81;
+        double[] heights = new double[n * n];
+        java.util.Arrays.fill(heights, 0, 41 * n, -300);
+        var shelf = new TerrainMap(heights, n, n, -2000, -2000, 50);
+        var helm = new Helm(new MatchContext(WORLD.config(), shelf, List.of(), WORLD.currentField()));
+        var orders = new Orders();
+        helm.steer(new Sounding(0, List.of()), orders, 0, 0.7, -30, 15);
+        assertEquals(-1, orders.throttle);
+        assertTrue(orders.rudder < 0);
+    }
+
+    private static SonarContact echo(double bearing, double range, double depth) {
+        return new SonarContact(bearing, 60, range, true, 5, 0.01, range * 0.02, 0, 1,
+                Double.NaN, depth, SonarContact.Classification.SUBMARINE);
+    }
+
+    private record Sounding(long tick, List<SonarContact> activeSonarReturns) implements SubmarineInput {
+        @Override public double deltaTimeSeconds() { return 0.02; }
+        @Override public SubmarineState self() {
+            return new SubmarineState(Pose.at(0, 0, -80, 0), Velocity.ZERO, 1000, 8);
+        }
+        @Override public EnvironmentSnapshot environment() {
+            return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());
+        }
+    }
+
+    private static final class Orders implements SubmarineOutput {
+        TorpedoLaunchCommand shot;
+        double rudder, throttle;
+        @Override public void launchTorpedo(TorpedoLaunchCommand command) { shot = command; }
+        @Override public void setRudder(double value) { assertTrue(Math.abs(value) <= 1); rudder = value; }
+        @Override public void setSternPlanes(double value) { assertTrue(Math.abs(value) <= 1); }
+        @Override public void setThrottle(double value) { assertTrue(Math.abs(value) <= 1); throttle = value; }
+        @Override public void setBallast(double value) { assertTrue(value >= 0 && value <= 1); }
+    }
+}

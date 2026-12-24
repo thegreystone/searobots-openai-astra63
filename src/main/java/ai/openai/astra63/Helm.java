@@ -1,0 +1,145 @@
+package ai.openai.astra63;
+
+import se.hirt.searobots.api.*;
+
+import static ai.openai.astra63.Track.wrap;
+
+/** Short forward simulations decide which side of a shoal or boundary to pass. */
+final class Helm {
+    private static final double LIMIT = 25.0 / 45;
+    private final TerrainMap terrain;
+    private final BattleArea area;
+    private double nextPlan;
+    private double course;
+    private double floor;
+    private boolean brake;
+    private double backUntil, reverseRudder;
+    private PathPlanner chart;
+    private Vec3 destination, via;
+    private double replanAt;
+
+    Helm(MatchContext context) {
+        terrain = context.terrain();
+        area = context.config().battleArea();
+    }
+
+    // Give the local turn predictor an intermediate goal when land hides the patrol point.
+    Vec3 passage(Vec3 here, Vec3 goal, double now) {
+        if (!goal.equals(destination) || now >= replanAt || here.horizontalDistanceTo(via) < 380) {
+            destination = goal;
+            via = goal;
+            replanAt = now + 55;
+            double length = here.horizontalDistanceTo(goal);
+            for (double d = 60; d < length; d += 40) {
+                double fraction = d / length;
+                double x = here.x() + fraction * (goal.x() - here.x());
+                double y = here.y() + fraction * (goal.y() - here.y());
+                if (terrain.elevationAt(x, y) < -32) continue;
+                if (chart == null) chart = new PathPlanner(terrain, -25, 400, 100, 180, 3);
+                for (var step : chart.findPath(here.x(), here.y(), goal.x(), goal.y(), -30)) {
+                    if (here.horizontalDistanceTo(step) > 600 && area.distanceToBoundary(step.x(), step.y()) > 250) {
+                        via = step;
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        return via;
+    }
+
+    void steer(SubmarineInput in, SubmarineOutput out, double now, double requested, double depth, double speed) {
+        var state = in.self();
+        var pose = state.pose();
+        var rate = state.velocity().angular();
+        var p = pose.position();
+        if (now >= nextPlan) {
+            plan(state, requested, in.groundVelocity().subtract(state.velocity().linear()));
+            nextPlan = now + 1;
+            // At a standstill the rudder has no authority. Back through the water
+            // we just cleared, reversing rudder sense to swing the bow off the hazard.
+            if (brake && Math.abs(state.surgeSpeed()) < 2 && now >= backUntil) {
+                backUntil = now + 51;
+                reverseRudder = -Math.copySign(LIMIT, wrap(requested - pose.heading()));
+            }
+        }
+        double z = Math.max(depth, Math.min(-3, floor + 28));
+        double dz = z - p.z();
+        double climb = state.velocity().linear().z();
+        double pitch = Math.clamp(dz * 0.006, -0.18, 0.18);
+        out.setSternPlanes(Math.clamp(10 * (pitch - pose.pitch()) - 95 * rate.y() + 2 * pitch, -LIMIT, LIMIT));
+        out.setBallast(Math.clamp(0.5 + 0.027 * dz - 0.23 * climb, 0, 1));
+        boolean backing = now < backUntil;
+        out.setRudder(backing ? reverseRudder : rudder(wrap(course - pose.heading()), rate.z()));
+        double throttle = speed * speed / 225 + 0.21 * (speed - state.surgeSpeed());
+        out.setThrottle(brake || backing ? -1 : Math.clamp(throttle, -1, 1));
+        out.publishWaypoint(new Waypoint(p.x() + 400 * Math.sin(course), p.y() + 400 * Math.cos(course), z, true));
+    }
+
+    private static double rudder(double error, double yaw) {
+        double stop = 30 * (Math.abs(yaw) - 0.08 * Math.log1p(Math.abs(yaw) / 0.08));
+        return Math.clamp(2.2 * (error - Math.copySign(stop, yaw)) - 9 * yaw, -LIMIT, LIMIT);
+    }
+
+    private void plan(SubmarineState state, double requested, Vec3 current) {
+        var pose = state.pose();
+        var p = pose.position();
+        // Include water under the stern and the immediate turning envelope. Hold off on
+        // diving again until the whole boat has cleared a ridge.
+        double nearby = -1000;
+        double hx = Math.sin(pose.heading()), hy = Math.cos(pose.heading());
+        for (int d = -55; d < 300; d += 15) {
+            for (int side = -75; side <= 75; side += 15) {
+                nearby = Math.max(nearby, terrain.elevationAt(p.x() + hx * d + hy * side, p.y() + hy * d - hx * side));
+            }
+        }
+        double health = state.hp() / 1000.0;
+        double authority = 0.4 + 0.6 * health * health;
+        double best = Double.POSITIVE_INFINITY;
+        double previousCourse = course;
+        // Test headings in 15-degree increments, advancing each by two seconds per step.
+        // A hard obstacle outweighs any preference for heading or smoothness.
+        for (int i = -12; i <= 12; i++) {
+            double candidate = requested + i * Math.PI / 12;
+            double cost = 0.5 * Math.abs(i) + 0.7 * Math.abs(wrap(candidate - previousCourse));
+            double x = p.x(), y = p.y(), heading = pose.heading();
+            double rate = state.velocity().angular().z(), speed = Math.max(0, state.surgeSpeed());
+            double high = nearby;
+            boolean unsafe = false;
+            for (int s = 2; s <= 84; s += 2) {
+                speed += (14.95 - speed) * 0.114;
+                double v2 = speed * speed;
+                double command = rudder(wrap(candidate - heading), rate);
+                // Approximate the vehicle's steady yaw rate and 30 s response time.
+                double steady = command * 0.00809 * v2 / (1 + 0.05 * v2) * authority;
+                rate += 0.0645 * (steady - rate);
+                heading += 2 * rate;
+                double dx = Math.sin(heading), dy = Math.cos(heading);
+                x += 2 * (speed * dx + current.x());
+                y += 2 * (speed * dy + current.y());
+                double bowX = x + 36 * dx, bowY = y + 36 * dy;
+                double width = 14 + s * 0.7;
+                double f = Math.max(terrain.elevationAt(bowX, bowY),
+                        Math.max(terrain.elevationAt(bowX - dy * width, bowY + dx * width),
+                                terrain.elevationAt(bowX + dy * width, bowY - dx * width)));
+                double margin = area.distanceToBoundary(x, y);
+                if (s <= 46) high = Math.max(high, f);
+                if (s <= 30 && (f > -16 || margin < 90)) unsafe = true;
+                if (f > -16 || margin < 90) {
+                    cost += (90 - s) * 100;
+                    break;
+                }
+                if (margin < 550) cost += (550 - margin) / 1100;
+                if (f > -70) cost += (f + 70) / 150;
+                cost += 0.055 * Math.abs(wrap(heading - requested));
+                if (cost >= best) break;
+            }
+            if (cost < best) {
+                best = cost;
+                course = candidate;
+                floor = high;
+                brake = unsafe;
+            }
+        }
+    }
+}

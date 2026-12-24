@@ -1,0 +1,191 @@
+package ai.openai.astra63;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import se.hirt.searobots.api.*;
+
+import static ai.openai.astra63.Track.*;
+
+/** Active search, staggered attacks and a high-speed withdrawal after each salvo. */
+public final class Astra implements SubmarineController {
+    private final ArrayDeque<StrategicWaypoint> objectives = new ArrayDeque<>();
+    private Helm helm;
+    private BattleArea area;
+    private Track contact;
+    private Vec3 patrol;
+    private double searchAngle, patrolDeadline;
+    private double lastShot, withdrawUntil;
+    private int salvo, fired;
+
+    private List<Vec3> weapons;
+    private Vec3 lastObserver;
+    private double threatUntil, threatBearing;
+    private double breakUntil, breakCourse;
+
+    @Override public String name() { return "OpenAI Astra 6.3"; }
+    @Override public String shortName() { return "A6"; }
+    @Override public TorpedoController createTorpedoController() { return new AstraTorpedo(); }
+
+    @Override
+    public void onMatchStart(MatchContext context) {
+        helm = new Helm(context);
+        area = context.config().battleArea();
+        contact = null;
+        lastShot = -1000;
+        lastObserver = Vec3.ZERO;
+        fired = 0;
+        breakUntil = breakCourse = 0;
+        withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
+        salvo = 0;
+        patrol = null;
+        patrolDeadline = 650;
+        weapons = List.of();
+        objectives.clear();
+    }
+
+    @Override
+    public void setObjectives(List<StrategicWaypoint> points) {
+        objectives.clear();
+        objectives.addAll(points);
+    }
+
+    @Override
+    public void onTick(SubmarineInput in, SubmarineOutput out) {
+        double now = in.tick() * in.deltaTimeSeconds();
+        var state = in.self();
+        var here = state.pose().position();
+        if (in.activeSonarCooldownTicks() == 0) out.activeSonarPing();
+        listen(in, here, now);
+
+        double speed = 15, depth = -30;
+        Purpose purpose;
+        Vec3 goal;
+        while (!objectives.isEmpty() && arrived(here, objectives.getFirst())) objectives.removeFirst();
+        if (!objectives.isEmpty()) {
+            var point = objectives.getFirst();
+            goal = new Vec3(point.x(), point.y(), point.preferredDepth());
+            depth = goal.z();
+            if (point.targetSpeed() > 0) speed = point.targetSpeed();
+            purpose = point.purpose();
+        } else {
+            Vec3 mark = engage(now, state, out);
+            if (now < threatUntil || now < breakUntil || (now < withdrawUntil && mark != null)) {
+                double away = now < breakUntil ? breakCourse
+                        : (now < threatUntil ? threatBearing : bearing(here, mark)) + Math.PI;
+                goal = here.add(new Vec3(1300 * Math.sin(away), 1300 * Math.cos(away), 0));
+                purpose = Purpose.EVADE;
+                depth = now < breakUntil ? -145 : -35;
+            } else if (mark != null && contact != null) {
+                goal = mark.add(contact.velocity().scale(50));
+                purpose = Purpose.INTERCEPT;
+            } else {
+                if (patrol == null) patrol = Vec3.ZERO;
+                if (here.horizontalDistanceTo(patrol) < 600 || now > patrolDeadline) {
+                    // Sweep different sectors. Skip land and replace an unreachable goal.
+                    double radius = area.extent() * 0.55;
+                    for (int i = 0; i < 16; i++) {
+                        searchAngle += 2.4;
+                        patrol = new Vec3(radius * Math.sin(searchAngle), radius * Math.cos(searchAngle), depth);
+                        if (in.environment().terrain().elevationAt(patrol.x(), patrol.y()) < -140
+                                && area.contains(patrol.x(), patrol.y())) break;
+                    }
+                    patrolDeadline = now + 720;
+                }
+                goal = helm.passage(here, patrol, now);
+                purpose = Purpose.PATROL;
+            }
+        }
+        out.setStatus(purpose.name());
+        out.publishStrategicWaypoint(new Waypoint(goal.x(), goal.y(), depth, true), purpose);
+        helm.steer(in, out, now, bearing(here, goal), depth, speed);
+    }
+
+    private boolean arrived(Vec3 p, StrategicWaypoint point) {
+        return Math.hypot(p.x() - point.x(), p.y() - point.y()) <= point.arrivalRadius();
+    }
+
+    private Vec3 engage(double now, SubmarineState state, SubmarineOutput out) {
+        if (contact == null || contact.age(now) >= 170) return null;
+        var mark = contact.at(now);
+        var delta = mark.subtract(state.pose().position());
+        double range = delta.length();
+        var v = contact.velocity();
+        double age = contact.age(now);
+        out.publishContactEstimate(new ContactEstimate(mark.x(), mark.y(), 0.95, 1,
+                0.03 * range + age * 10, Math.atan2(v.x(), v.y()), v.length(), "Contact"));
+        if (age < 9 && state.torpedoesRemaining() > 0) {
+            double opening = v.dot(delta) / Math.max(1, range);
+            // Pursue a running contact before it has room to turn back on us.
+            if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
+            attack(now, state, mark, range, out);
+        }
+        if (age > 25 && range < 300) contact = null;
+        return mark;
+    }
+
+    private void listen(SubmarineInput in, Vec3 here, double now) {
+        if (in.activeSonarReturns().isEmpty()) return;
+        double nearest = 3400;
+        var current = new ArrayList<Vec3>();
+        for (var echo : in.activeSonarReturns()) {
+            if (!Double.isFinite(echo.estimatedDepth())) continue;
+            var point = project(here, echo);
+            if (echo.classification() == SonarContact.Classification.TORPEDO) {
+                current.add(point);
+                if (echo.range() >= nearest) continue;
+                // Echoes have no IDs. Require plausible displacement and decreasing
+                // slant range from the two observer positions to identify a threat.
+                for (var previous : weapons) {
+                    double displacement = previous.distanceTo(point);
+                    if (displacement < 160 + 0.06 * echo.range()
+                            && previous.distanceTo(lastObserver) > echo.range() + 22) {
+                        threatBearing = echo.bearing();
+                        threatUntil = now + 18;
+                        nearest = echo.range();
+                        break;
+                    }
+                }
+            } else if (echo.classification() != SonarContact.Classification.UNKNOWN) {
+                if (contact == null) contact = new Track(point, Vec3.ZERO, now);
+                contact.observe(point, echo.range(), now, false);
+            }
+        }
+        // Hold the turn and dive through several pings to build up angular speed.
+        if (nearest < 250 && now >= breakUntil && now - lastShot > 40) {
+            var state = in.self();
+            double side = wrap(state.pose().heading() - threatBearing);
+            breakCourse = state.pose().heading() + Math.copySign(2.7, side);
+            breakUntil = now + 45;
+        }
+        lastObserver = here;
+        weapons = current;
+    }
+
+    private void attack(double now, SubmarineState state, Vec3 mark, double range, SubmarineOutput out) {
+        Vec3 here = state.pose().position();
+        double heading = bearing(here, mark);
+        double angle = Math.abs(wrap(heading - state.pose().heading()));
+        if (now - lastShot > 65) salvo = 0;
+        double launchRange = fired < 2 ? 4400 : 3990;
+        Vec3 v = contact.velocity();
+        // Save later pairs if the target can keep running straight past the fuel horizon.
+        if (salvo == 0 && fired >= 2 && now >= threatUntil) {
+            double travel = intercept(mark.subtract(here), v, 22);
+            var coast = mark.add(v.scale(175));
+            if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
+        }
+        double maxAngle = range < 3200 ? 2.45 : 1.55;
+        if (range > launchRange || range < 180 || angle > maxAngle) return;
+        if (now - lastShot < 10 || now < withdrawUntil) return;
+        out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
+        out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
+        lastShot = now;
+        salvo++;
+        fired++;
+        if (salvo == 2 || state.torpedoesRemaining() == 1) {
+            withdrawUntil = now + 165;
+            salvo = 0;
+        }
+    }
+}

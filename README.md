@@ -1,0 +1,81 @@
+# OpenAI Astra 6.3
+
+A Java 25 controller for one-on-one [SeaRobots](https://github.com/thegreystone/searobots) matches.
+The entry point is `ai.openai.astra63.Astra`, with **A6** on the sail. The only production dependency is
+`searobots-api` 0.1.4. The engine and viewer stay outside the submission sources.
+
+## Run locally
+
+Use JDK 25 and Maven 3.9 or later from the repository root.
+
+```sh
+mvn test
+mvn -Pcheck
+mvn -Pmatch33 -Dopponent=all -Dseed=a5632026 -Dthreads=12
+```
+
+The tests include a standalone API-only compile and bytecode scan. The preflight also runs
+two guarded smoke matches. The last command runs the official headless runner with 33 games
+per opponent, alternating spawn slots and a 120-minute simulated limit.
+
+For a smaller run with no engine logging or replay files, use the test-only `Trials` runner.
+
+```sh
+mvn -Ptrials -Dgames=4 -Dthreads=4 -Dseed=63
+mvn -Ptrials -Dopponent=default -Dseed=63 -Dgames=4 -DtraceGame=1
+```
+
+Seeds are hexadecimal. The second command prints physical events for game index 1 (zero-based).
+Astra appears first in each pair of columns. Weapon entries show a plus sign for Astra or a minus
+sign for the opponent, followed by the weapon number and distance to the opposing hull centre in
+metres. The runner omits torpedo messages, guidance diagnostics and controller telemetry.
+
+## Results
+
+[Individual game results](benchmarks/results.csv) cover the final controllers with alternating
+spawns, league CPU limits and up to two simulated hours per game. Each cell lists wins, losses
+and draws from Astra's perspective. The same map sequence was used against each opponent.
+
+| Engine and series | Default | Codex | Claude | Gemini | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.1.4 development rerun | 32 / 0 / 1 | 33 / 0 / 0 | 32 / 0 / 1 | 31 / 1 / 1 | 128 / 1 / 3 |
+| 0.1.4 new maps | 17 / 0 / 0 | 17 / 0 / 0 | 16 / 0 / 1 | 15 / 1 / 1 | 65 / 1 / 2 |
+| 0.1.5-SNAPSHOT compatibility | 8 / 0 / 0 | 8 / 0 / 0 | 8 / 0 / 0 | 8 / 0 / 0 | 32 / 0 / 0 |
+
+The development maps informed navigation changes. One development win came from an opponent
+forfeit. Astra had no forfeits. The new maps were held back until after the final changes.
+The snapshot results apply to the local development build and may change as the engine evolves.
+
+```sh
+mvn -Ptrials -Dseed=a5632026 -Dgames=33 -Dthreads=14
+mvn -Ptrials -Dseed=63a17 -Dgames=17 -Dthreads=12
+mvn -Ptrials -Dseed=a5632027 -Dgames=8 -Dthreads=6 -Dsearobots.version=0.1.5-SNAPSHOT
+```
+
+The last command requires a locally installed snapshot. Game indices and spawn slots in the CSV
+start at zero. Elapsed time is the decision tick divided by 50 and rounded down to whole seconds.
+
+## How Astra fights
+
+* [Astra](src/main/java/ai/openai/astra63/Astra.java) uses active sonar to search, pursues the
+  estimated course of a contact, and fires pairs ten seconds apart. It checks whether later
+  shots can catch a retreating target before fuel runs out. Closing weapon echoes trigger a
+  withdrawal, with a committed turn and dive at close range.
+* [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
+  a patrol leg. It evaluates headings over 84 seconds of projected motion, samples both sides of
+  the route and the water under the hull, and backs out if the bow gets trapped.
+* [Track](src/main/java/ai/openai/astra63/Track.java) converts slant-range echoes to world positions
+  and fits velocity using weighted linear regression. A shorter fitting window lets the seeker
+  respond to changes of course at close range.
+* [AstraTorpedo](src/main/java/ai/openai/astra63/AstraTorpedo.java) receives just a position and
+  velocity at launch. Each weapon runs its own sonar, chooses echoes near the predicted target,
+  compensates for currents and brakes its turns as it approaches the desired heading.
+
+Active sonar gives away Astra's bearing. Against a fast retreat, a pair can still run out of
+fuel before reaching the target. Terrain can interrupt the track and delay reacquisition.
+
+## Origin
+
+The build, CI workflow, license and service registration came from
+[searobots-template at f3d7a72](https://github.com/thegreystone/searobots-template/tree/f3d7a7253ce3b60f8311d283caa905b0d9b31ab0).
+All Java sources were written independently. The same tactics apply to every opponent.
