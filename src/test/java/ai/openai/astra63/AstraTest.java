@@ -278,6 +278,29 @@ class AstraTest {
     }
 
     @Test
+    void savesLastPairWhenAFastRunnerFiresFromBeyondReach() {
+        var sub = new Astra();
+        var orders = new Orders();
+        longExchange(sub, orders, false);
+        approach(sub, orders, 1);
+        assertEquals(4, orders.shots);
+        for (int i = 0; i <= 10; i++) {
+            sub.onTick(new Sounding(31000 + i * 250, List.of(echo(0, 5000 + i * 75, -80)), 4), orders);
+        }
+        approach(sub, orders, 2);
+        assertEquals(6, orders.shots);
+        for (int i = 0; i < 2; i++) {
+            var weapon = new SonarContact(0, 60, 2400 - i * 115, true, 23, 0.01, 45, 0, 1,
+                    Double.NaN, -80, SonarContact.Classification.TORPEDO);
+            sub.onTick(new Sounding(60000 + i * 250, List.of(echo(0, 2600, -80), weapon), 2), orders);
+        }
+        assertEquals(6, orders.shots);
+        assertEquals(Purpose.EVADE, orders.purpose);
+        sub.onTick(new Sounding(62500, List.of(echo(0, 1950, -80)), 2), orders);
+        assertEquals(7, orders.shots);
+    }
+
+    @Test
     void conservesOnlyAfterBothBoatsEscapeASalvo() {
         assertEquals(1, shotsOnSecondApproach(true));
         assertEquals(2, shotsOnSecondApproach(false));

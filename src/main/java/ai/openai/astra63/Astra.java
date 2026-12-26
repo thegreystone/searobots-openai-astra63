@@ -18,7 +18,7 @@ public final class Astra implements SubmarineController {
     private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
-    private boolean outranSalvo, hit, possibleHit, closeStart;
+    private boolean outranSalvo, hit, possibleHit, fastEscape, closeStart;
     private double lastInbound;
 
     private List<Vec3> weapons;
@@ -41,7 +41,7 @@ public final class Astra implements SubmarineController {
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
         salvo = burst = 0;
-        outranSalvo = hit = possibleHit = closeStart = false;
+        outranSalvo = hit = possibleHit = fastEscape = closeStart = false;
         lastInbound = -1000;
         patrol = null;
         patrolDeadline = 650;
@@ -193,6 +193,10 @@ public final class Astra implements SubmarineController {
             // High speed by itself is also common during a successful attack.
             if (fired > 0 && now - lastShot < 300 && lastInbound > lastShot - 40
                     && range > 7100 && opening > 10 && state.hp() > 900) outranSalvo = true;
+            // A runner can also escape without firing. Repeated long
+            // pursuits make a distant countershot with our last pair risky.
+            if (fired >= 4 && now - lastShot > 90 && now - lastShot < 265
+                    && range > 4900 && opening > 8) fastEscape = true;
             // Pursue a running contact before it has room to turn back on us.
             if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
             attack(now, state, mark, range, out);
@@ -277,13 +281,15 @@ public final class Astra implements SubmarineController {
             for (var point : weapons) previousRange = Math.min(previousRange, point.distanceTo(lastObserver));
             if (previousRange > nearest + 22) lastInbound = now;
         }
-        // After a close opening salvo give our weapons time to clear the
-        // boat, then start the break early while we still have speed.
-        boolean surprised = (fired == 3 && burst == 3 || fired == 2 && burst == 2 && closeStart)
-                && now - lastShot > 50 && now - lastShot < 255 && in.self().surgeSpeed() > 12;
+        // Allow our weapons to clear, then give the helm more time to
+        // turn after a close opening or in the last few exchanges.
+        double sinceLaunch = now - lastShot;
+        boolean opening = fired == 3 && burst == 3 || fired == 2 && burst == 2 && closeStart;
+        boolean breakEarly = (opening && sinceLaunch > 50 || fired >= 6 && sinceLaunch > 55)
+                && sinceLaunch < 255 && in.self().surgeSpeed() > 12;
         // Skimming a shoal often prevents a dive. Save the turn for
         // the final approach if the helm has brought us near the surface.
-        double trigger = surprised && here.z() < -27 ? 460 : 250;
+        double trigger = breakEarly && here.z() < -27 ? 460 : 250;
         if (nearest < trigger && now >= breakUntil && now - lastShot > 40) {
             var state = in.self();
             double side = wrap(state.pose().heading() - threatBearing);
@@ -325,9 +331,9 @@ public final class Astra implements SubmarineController {
             launchRange = Math.min(launchRange, state.hp() > 900 ? 1840 : 2250);
         }
         // Closing further helps the final pair against a long stern chase.
-        // Take an earlier opportunity if the target is cornered or firing.
+        // Counter earlier against a cornered boat or one that hasn't escaped a long chase.
         if (state.torpedoesRemaining() <= 2 && state.hp() > 900
-                && now >= threatUntil && area.distanceToBoundary(mark.x(), mark.y()) > 1000) {
+                && (now >= threatUntil || fastEscape) && area.distanceToBoundary(mark.x(), mark.y()) > 1000) {
             launchRange = Math.min(launchRange, 2050);
         }
         // A grazing pass might have reduced the speed of a boat that

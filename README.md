@@ -68,7 +68,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   With more than 90% hull strength it tries to get within 1,840 metres for that salvo,
   inside the distance a torpedo can gain on a full-speed boat in a straight chase.
   In other engagements a healthy boat saves the final pair for a close shot in open
-  water unless under attack. With less than 70% hull strength, Astra takes an earlier
+  water. It can counterfire earlier unless the target has already escaped at speed
+  during a later chase. With less than 70% hull strength, Astra takes an earlier
   shot against a slow target because damage also limits its own escape speed.
   After a confirmed proximity hit, Astra can fire from 3.5 km on the next approach.
   A slow boat or one close to the boundary has less room to escape, so Astra can try
@@ -83,7 +84,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   target reappears soon after the opening shot, Astra can complete the pair during
   the turn away. Closing weapon echoes trigger a withdrawal, followed by a turn
   and dive at close range. After an opening salvo inside 2,650 metres, Astra can
-  start the dive at 460 metres instead of 250. It waits for the closer range
+  start the dive at 460 metres instead of 250. The same applies to late salvos
+  with two torpedoes or fewer left in reserve. It waits for the closer range
   if it has lost speed or is skimming the surface over a shoal.
   Once its own weapons have run out of fuel, Astra can also start turning on hearing
   a seeker ping from the direction of a recently tracked contact.
