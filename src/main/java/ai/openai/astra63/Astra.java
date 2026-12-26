@@ -18,7 +18,7 @@ public final class Astra implements SubmarineController {
     private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
-    private boolean outranSalvo;
+    private boolean outranSalvo, hit;
     private double lastInbound;
 
     private List<Vec3> weapons;
@@ -41,7 +41,7 @@ public final class Astra implements SubmarineController {
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
         salvo = burst = 0;
-        outranSalvo = false;
+        outranSalvo = hit = false;
         lastInbound = -1000;
         patrol = null;
         patrolDeadline = 650;
@@ -64,6 +64,9 @@ public final class Astra implements SubmarineController {
         if (in.activeSonarCooldownTicks() == 0) out.activeSonarPing();
         listen(in, here, now);
         earlyWarning(in, here, now);
+        for (var blast : in.explosionEvents()) {
+            if (blast.ownTorpedo() && blast.submarineHit() && blast.rangeMetres() > 200) hit = true;
+        }
 
         double speed = 15, depth = -30;
         Purpose purpose;
@@ -264,6 +267,9 @@ public final class Astra implements SubmarineController {
                 && now >= threatUntil && area.distanceToBoundary(mark.x(), mark.y()) > 1000) {
             launchRange = Math.min(launchRange, 2050);
         }
+        // A proximity hit usually cuts the target's top speed nearly in half.
+        // The next salvo can reach it before it can close to counterfire.
+        if (hit && now - lastShot > 100) launchRange = 3500;
         if (salvo > 0) launchRange = 4100;
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;

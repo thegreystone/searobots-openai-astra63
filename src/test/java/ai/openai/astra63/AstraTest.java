@@ -119,6 +119,25 @@ class AstraTest {
     }
 
     @Test
+    void allowsLongerFollowUpOnlyOnConfirmedTargetHit() {
+        var sub = new Astra();
+        for (var blast : List.of(
+                new ExplosionEvent(0, 2400, true, 10, true),
+                new ExplosionEvent(0, 2400, false, 11, true),
+                new ExplosionEvent(0, 2400, true, 12, false),
+                new ExplosionEvent(0, 35, true, 13, true))) {
+            sub.onMatchStart(WORLD);
+            var orders = new Orders();
+            sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+            sub.onTick(new Sounding(401, List.of(), 7), orders);
+            assertEquals(2, orders.shots);
+            sub.onTick(new Sounding(8500, List.of(), 6, -80, List.of(), 0, List.of(blast)), orders);
+            sub.onTick(new Sounding(18000, List.of(echo(0, 3450, -80)), 6), orders);
+            assertEquals(blast.torpedoId() == 10 ? 3 : 2, orders.shots);
+        }
+    }
+
+    @Test
     void reservesTheFinalPairInOpenWaterButCanStillCounterfire() {
         var sub = new Astra();
         sub.onMatchStart(WORLD);
@@ -351,7 +370,13 @@ class AstraTest {
     }
 
     private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo, double depth,
-            List<SonarContact> sonarContacts, double north) implements SubmarineInput {
+            List<SonarContact> sonarContacts, double north, List<ExplosionEvent> explosionEvents)
+            implements SubmarineInput {
+        Sounding(long tick, List<SonarContact> returns, int ammo, double depth, List<SonarContact> sounds,
+                double north) {
+            this(tick, returns, ammo, depth, sounds, north, List.of());
+        }
+
         Sounding(long tick, List<SonarContact> returns, int ammo, double depth, List<SonarContact> sounds) {
             this(tick, returns, ammo, depth, sounds, 0);
         }
