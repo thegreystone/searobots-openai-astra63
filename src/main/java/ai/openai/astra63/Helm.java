@@ -140,10 +140,27 @@ final class Helm {
         double pitch = Math.clamp(dz * 0.006, -0.18, 0.18);
         out.setSternPlanes(Math.clamp(10 * (pitch - pose.pitch()) - 95 * rate.y() + 2 * pitch, -LIMIT, LIMIT));
         out.setBallast(Math.clamp(0.5 + 0.027 * dz - 0.23 * climb, 0, 1));
+        // The planner checks the bow when braking, but the boat can keep
+        // moving astern for up to 51 seconds. Check that direction too.
         boolean backing = now < backUntil;
+        boolean recover = false;
+        if (brake || backing) {
+            double margin = area.distanceToBoundary(p.x(), p.y());
+            if (margin < 125) {
+                double aft = area.distanceToBoundary(p.x() - 110 * Math.sin(pose.heading()),
+                        p.y() - 110 * Math.cos(pose.heading()));
+                if (aft < Math.min(30, margin)) {
+                    backUntil = now;
+                    backing = false;
+                    recover = true;
+                }
+            }
+        }
         out.setRudder(backing ? reverseRudder : rudder(wrap(course - pose.heading()), rate.z()));
         double throttle = speed * speed / 225 + 0.21 * (speed - state.surgeSpeed());
-        out.setThrottle(brake || backing ? -1 : Math.clamp(throttle, -1, 1));
+        if (brake || backing) throttle = -1;
+        if (recover) throttle = 0.4 * (5 - state.surgeSpeed());
+        out.setThrottle(Math.clamp(throttle, -1, 1));
         out.publishWaypoint(new Waypoint(p.x() + 400 * Math.sin(course), p.y() + 400 * Math.cos(course), z, true));
     }
 

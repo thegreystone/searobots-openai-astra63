@@ -717,6 +717,32 @@ class AstraTest {
     }
 
     @Test
+    void stopsBackingBeforeTheSternLeavesTheArena() {
+        double edge = WORLD.config().battleArea().extent();
+        int n = 81;
+        double[] heights = new double[n * n];
+        java.util.Arrays.fill(heights, 0, 38 * n, 10);
+        java.util.Arrays.fill(heights, 38 * n, n * n, -400);
+        var wall = new TerrainMap(heights, n, n, -2000, edge - 2070, 50);
+        var context = new MatchContext(WORLD.config(), wall, List.of(), WORLD.currentField());
+        record NearEdge(TerrainMap wall, double north, double heading) implements SubmarineInput {
+            @Override public long tick() { return 90000; }
+            @Override public double deltaTimeSeconds() { return 0.02; }
+            @Override public SubmarineState self() {
+                return new SubmarineState(Pose.at(0, north, -12, heading), Velocity.ZERO, 1000, 8);
+            }
+            @Override public EnvironmentSnapshot environment() {
+                return new EnvironmentSnapshot(wall, List.of(), WORLD.currentField());
+            }
+        }
+        var orders = new Orders();
+        new Helm(context).steer(new NearEdge(wall, edge - 70, Math.PI), orders, 1800, Math.PI, -30, 15);
+        assertTrue(orders.throttle > 0);
+        new Helm(context).steer(new NearEdge(wall, edge - 70, 0), orders, 1800, Math.PI, -30, 15);
+        assertEquals(-1, orders.throttle);
+    }
+
+    @Test
     void backsOutWithReversedRudderWhenTheBowIsBlocked() {
         // A shelf immediately north of the stopped boat leaves no safe forward turn.
         int n = 81;

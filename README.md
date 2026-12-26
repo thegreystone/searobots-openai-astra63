@@ -109,7 +109,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
 * [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
   a patrol leg. It projects the boat's motion up to 84 seconds ahead and checks for
   narrow peaks between depth samples along the bow's path. If the hull gets trapped,
-  Astra backs out. During withdrawal it also compares
+  Astra backs out. If reversing would carry the stern across the arena edge,
+  it eases forward until there is room to turn. During withdrawal it also compares
   how much distance it can put between itself and an incoming torpedo on longer courses.
 * [Track](src/main/java/ai/openai/astra63/Track.java) converts slant-range echoes to world positions
   and fits velocity using weighted linear regression. A shorter fitting window lets the seeker
