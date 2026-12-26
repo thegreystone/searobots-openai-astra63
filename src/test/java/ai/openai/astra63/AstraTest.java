@@ -193,6 +193,21 @@ class AstraTest {
     }
 
     @Test
+    void deepStartMustHaveTimeToClearASubmergedShelf() {
+        int n = 81;
+        double[] heights = new double[n * n];
+        java.util.Arrays.fill(heights, 0, 44 * n, -400);
+        java.util.Arrays.fill(heights, 44 * n, n * n, -92);
+        var shelf = new TerrainMap(heights, n, n, -2000, -2000, 50);
+        var context = new MatchContext(WORLD.config(), shelf, List.of(), WORLD.currentField());
+        var orders = new Orders();
+        new Helm(context).steer(new Sounding(0, List.of(), 8, -190), orders, 0, 0, -30, 15);
+        assertEquals(-1, orders.throttle);
+        new Helm(context).steer(new Sounding(0, List.of(), 8, -30), orders, 0, 0, -30, 15);
+        assertEquals(1, orders.throttle);
+    }
+
+    @Test
     void backsOutWithReversedRudderWhenTheBowIsBlocked() {
         // A shelf immediately north of the stopped boat leaves no safe forward turn.
         int n = 81;
@@ -211,14 +226,19 @@ class AstraTest {
                 Double.NaN, depth, SonarContact.Classification.SUBMARINE);
     }
 
-    private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo) implements SubmarineInput {
+    private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo, double depth)
+            implements SubmarineInput {
         Sounding(long tick, List<SonarContact> returns) {
             this(tick, returns, 8);
         }
 
+        Sounding(long tick, List<SonarContact> returns, int ammo) {
+            this(tick, returns, ammo, -80);
+        }
+
         @Override public double deltaTimeSeconds() { return 0.02; }
         @Override public SubmarineState self() {
-            return new SubmarineState(Pose.at(0, 0, -80, 0), Velocity.ZERO, 1000, ammo);
+            return new SubmarineState(Pose.at(0, 0, depth, 0), Velocity.ZERO, 1000, ammo);
         }
         @Override public EnvironmentSnapshot environment() {
             return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());

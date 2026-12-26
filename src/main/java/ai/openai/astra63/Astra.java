@@ -102,8 +102,9 @@ public final class Astra implements SubmarineController {
                 if (here.horizontalDistanceTo(patrol) < 600 || now > patrolDeadline) {
                     // Sweep different sectors. Skip land and replace an unreachable goal.
                     if (now > 1400 && fired == 0) {
+                        helm.coastalChart();
                         patrol = search.choose(here, now);
-                        patrolDeadline = now + Math.clamp(here.horizontalDistanceTo(patrol) / 13 + 130, 300, 840);
+                        patrolDeadline = now + Math.clamp(here.horizontalDistanceTo(patrol) / 10 + 230, 480, 1000);
                     } else {
                         double radius = area.extent() * 0.55;
                         for (int i = 0; i < 16; i++) {

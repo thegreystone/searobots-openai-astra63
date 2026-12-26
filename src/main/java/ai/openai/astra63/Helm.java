@@ -18,10 +18,28 @@ final class Helm {
     private PathPlanner chart;
     private Vec3 destination, via;
     private double replanAt;
+    private boolean coastal;
 
     Helm(MatchContext context) {
         terrain = context.terrain();
         area = context.config().battleArea();
+    }
+
+    // The terrain grid is larger than the arena. On long searches exclude
+    // routes outside the arena and resolve channels at the edge more finely.
+    void coastalChart() {
+        if (coastal) return;
+        coastal = true;
+        int n = 281;
+        double edge = area.extent(), step = edge * 2 / (n - 1);
+        double[] heights = new double[n * n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                double x = j * step - edge, y = i * step - edge;
+                heights[i * n + j] = area.distanceToBoundary(x, y) < 60 ? 0 : terrain.elevationAt(x, y);
+            }
+        }
+        chart = new PathPlanner(new TerrainMap(heights, n, n, -edge, -edge, step), -23, 230, step, 125, 3);
     }
 
     // Give the local turn predictor an intermediate goal when land hides the patrol point.
@@ -38,7 +56,8 @@ final class Helm {
                 if (terrain.elevationAt(x, y) < -32) continue;
                 if (chart == null) chart = new PathPlanner(terrain, -25, 400, 100, 180, 3);
                 for (var step : chart.findPath(here.x(), here.y(), goal.x(), goal.y(), -30)) {
-                    if (here.horizontalDistanceTo(step) > 600 && area.distanceToBoundary(step.x(), step.y()) > 250) {
+                    if (here.horizontalDistanceTo(step) > (coastal ? 450 : 600)
+                            && area.distanceToBoundary(step.x(), step.y()) > (coastal ? 50 : 250)) {
                         via = step;
                         break;
                     }
@@ -94,7 +113,9 @@ final class Helm {
         // Commit the direction of a near reversal for several seconds.
         double error = wrap(result - pose.heading());
         escapeCourse = pose.heading() + Math.clamp(error, -2.45, 2.45);
-        nextEscape = now + 5;
+        // Near a channel, changing the turn direction mid-manoeuvre
+        // can cost all the room we had to reverse course.
+        nextEscape = now + (coastal && Math.abs(error) > 2 ? 32 : 5);
         return escapeCourse;
     }
 
@@ -104,7 +125,7 @@ final class Helm {
         var rate = state.velocity().angular();
         var p = pose.position();
         if (now >= nextPlan) {
-            plan(state, requested, in.groundVelocity().subtract(state.velocity().linear()));
+            plan(state, requested, in.groundVelocity().subtract(state.velocity().linear()), now);
             nextPlan = now + 1;
             // At a standstill the rudder has no authority. Back through the water
             // we just cleared, reversing rudder sense to swing the bow off the hazard.
@@ -131,7 +152,7 @@ final class Helm {
         return Math.clamp(2.2 * (error - Math.copySign(stop, yaw)) - 9 * yaw, -LIMIT, LIMIT);
     }
 
-    private void plan(SubmarineState state, double requested, Vec3 current) {
+    private void plan(SubmarineState state, double requested, Vec3 current, double now) {
         var pose = state.pose();
         var p = pose.position();
         // Include water under the stern and the immediate turning envelope. Hold off on
@@ -147,16 +168,23 @@ final class Helm {
         double authority = 0.4 + 0.6 * health * health;
         double best = Double.POSITIVE_INFINITY;
         double previousCourse = course;
+        double desiredTurn = wrap(requested - pose.heading());
+        boolean reverseCourse = coastal && now < nextEscape && Math.abs(desiredTurn) > 1.5;
+        boolean ascending = now < 65 && p.z() < -45;
+        // A deep start needs time to accelerate before the planes can
+        // raise the boat. Rate is about 3.8 m/s once at full speed.
+        double delay = Math.max(0, 18 - now);
         // Test headings in 15-degree increments, advancing each by two seconds per step.
         // A hard obstacle outweighs any preference for heading or smoothness.
         for (int i = -12; i <= 12; i++) {
             double candidate = requested + i * Math.PI / 12;
             double cost = 0.5 * Math.abs(i) + 0.7 * Math.abs(wrap(candidate - previousCourse));
             double x = p.x(), y = p.y(), heading = pose.heading();
+            if (reverseCourse && desiredTurn * wrap(candidate - heading) < 0) cost += 15;
             double rate = state.velocity().angular().z(), speed = Math.max(0, state.surgeSpeed());
             double high = nearby;
             boolean unsafe = false;
-            for (int s = 2; s <= 84; s += 2) {
+            for (int s = 2; s <= (reverseCourse ? 56 : 84); s += 2) {
                 speed += (14.95 - speed) * 0.114;
                 double v2 = speed * speed;
                 double command = rudder(wrap(candidate - heading), rate);
@@ -183,8 +211,10 @@ final class Helm {
                 }
                 double margin = area.distanceToBoundary(x, y);
                 if (s <= 46) high = Math.max(high, f);
-                if (s <= 30 && (f > -16 || margin < 90)) unsafe = true;
-                if (f > -16 || margin < 90) {
+                double maxFloor = ascending ? Math.min(-16, p.z() + 3.8 * Math.max(0, s - delay) - 13) : -16;
+                boolean blocked = f > maxFloor || margin < (coastal ? 52 : 90);
+                if (s <= 30 && blocked) unsafe = true;
+                if (blocked) {
                     cost += (90 - s) * 100;
                     break;
                 }

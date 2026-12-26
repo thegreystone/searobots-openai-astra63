@@ -30,11 +30,12 @@ Astra appears first in each pair of columns. Weapon entries show a plus sign for
 sign for the opponent, followed by the weapon number and distance to the opposing hull centre in
 metres. The runner omits torpedo messages, guidance diagnostics and controller telemetry.
 
-## Results
+## Historical results
 
-[Individual game results](benchmarks/results.csv) cover the final controllers with alternating
-spawns, league CPU limits and up to two simulated hours per game. Each cell lists wins, losses
-and draws from Astra's perspective. The same map sequence was used against each opponent.
+[Individual game results](benchmarks/results.csv) cover the earlier controller before the
+2027-01 preseason changes. Matches used alternating spawns, league CPU limits and up to two
+simulated hours per game. Each cell lists wins, losses and draws from Astra's perspective.
+The same map sequence was used against each opponent.
 
 | Engine and series | Default | Codex | Claude | Gemini | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -57,19 +58,25 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
 
 ## How Astra fights
 
-* [Astra](src/main/java/ai/openai/astra63/Astra.java) uses active sonar to search, pursues the
-  estimated course of a contact, and fires pairs ten seconds apart. It checks whether later
-  shots can catch a retreating target before fuel runs out. Closing weapon echoes trigger a
-  withdrawal, with a committed turn and dive at close range.
+* [Astra](src/main/java/ai/openai/astra63/Astra.java) pings as it closes on a contact. It
+  starts turning away on the first launch, normally spacing a pair eight seconds apart.
+  At short range it fires three shots in quick succession. Later attacks take account of
+  target motion, remaining sea room and weapon endurance. Closing weapons trigger a
+  withdrawal, followed by a turn and dive at close range.
+* [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
+  line of sight to each part of the arena. If a patrol turns up no contacts, Astra aims
+  for a position that lets it check water it hasn't seen recently.
 * [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
-  a patrol leg. It evaluates headings over 84 seconds of projected motion, samples both sides of
-  the route and the water under the hull, and backs out if the bow gets trapped.
+  a patrol leg. It projects the boat's motion up to 84 seconds ahead, checks the water swept
+  by the bow and backs out if the hull gets trapped. During withdrawal it also compares
+  how much distance it can put between itself and an incoming torpedo on longer courses.
 * [Track](src/main/java/ai/openai/astra63/Track.java) converts slant-range echoes to world positions
   and fits velocity using weighted linear regression. A shorter fitting window lets the seeker
   respond to changes of course at close range.
 * [AstraTorpedo](src/main/java/ai/openai/astra63/AstraTorpedo.java) receives just a position and
-  velocity at launch. Each weapon runs its own sonar, chooses echoes near the predicted target,
-  compensates for currents and brakes its turns as it approaches the desired heading.
+  velocity at launch. Each weapon runs its own sonar and keeps separate tracks for the
+  launcher and target. It compensates for current, tests alternate turns around islands
+  and can detonate on a receding near miss.
 
 Active sonar gives away Astra's bearing. Against a fast retreat, a pair can still run out of
 fuel before reaching the target. Terrain can interrupt the track and delay reacquisition.
