@@ -68,7 +68,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   In other engagements a healthy boat saves the final pair for a close shot in open
   water unless under attack.
   After a confirmed proximity hit, Astra can fire from farther out on the next approach
-  because the damage slows the target.
+  because the damage slows the target. If sonar has lost the boat, the explosion
+  bearing and range give the next seeker a new starting position.
   When a contact disappears at close range, Astra can send one seeker ahead to check
   the last estimated position. Closing weapon echoes trigger a withdrawal, followed
   by a turn and dive at close range.

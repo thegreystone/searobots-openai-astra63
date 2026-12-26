@@ -119,6 +119,27 @@ class AstraTest {
     }
 
     @Test
+    void aConfirmedBlastCanReplaceAStaleFixButNotAFreshOne() {
+        for (boolean fresh : List.of(false, true)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+            sub.onTick(new Sounding(401, List.of(), 7), orders);
+            if (fresh) sub.onTick(new Sounding(9750, List.of(echo(0, 4200, -80)), 6), orders);
+            var blast = new ExplosionEvent(0.25, 2900, true, 10, true);
+            sub.onTick(new Sounding(10000, List.of(), 6, -80, List.of(), 0, List.of(blast)), orders);
+            assertEquals(fresh ? 2 : 3, orders.shots);
+            if (!fresh) {
+                var fix = Mission.decode(orders.shot.missionData());
+                assertEquals(2900 * Math.sin(0.25), fix.position().x(), 0.01);
+                assertEquals(2900 * Math.cos(0.25), fix.position().y(), 0.01);
+                assertEquals(Vec3.ZERO, fix.velocity());
+            }
+        }
+    }
+
+    @Test
     void allowsLongerFollowUpOnlyOnConfirmedTargetHit() {
         var sub = new Astra();
         for (var blast : List.of(

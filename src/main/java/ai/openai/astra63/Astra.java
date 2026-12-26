@@ -65,7 +65,17 @@ public final class Astra implements SubmarineController {
         listen(in, here, now);
         earlyWarning(in, here, now);
         for (var blast : in.explosionEvents()) {
-            if (blast.ownTorpedo() && blast.submarineHit() && blast.rangeMetres() > 200) hit = true;
+            if (!blast.ownTorpedo() || !blast.submarineHit() || blast.rangeMetres() <= 200) continue;
+            hit = true;
+            // The explosion locates a hull even across an intervening ridge.
+            // Discard the pre-impact velocity but keep a recent active fix.
+            if (contact == null || contact.age(now) > 12) {
+                double z = contact == null ? -70 : Math.clamp(contact.at(now).z(), -250, -10);
+                double dz = z - here.z();
+                double r = Math.sqrt(Math.max(0, blast.rangeMetres() * blast.rangeMetres() - dz * dz));
+                Vec3 fix = here.add(new Vec3(r * Math.sin(blast.bearing()), r * Math.cos(blast.bearing()), dz));
+                contact = new Track(fix, Vec3.ZERO, now);
+            }
         }
 
         double speed = 15, depth = -30;
