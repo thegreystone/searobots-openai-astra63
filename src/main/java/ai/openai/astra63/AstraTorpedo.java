@@ -11,6 +11,7 @@ public final class AstraTorpedo implements TorpedoController {
     private double elapsed;
     private double safePitch;
     private double nextScan;
+    private double nextPlan, detour;
     private double lastRange;
     private boolean acquired;
 
@@ -20,7 +21,7 @@ public final class AstraTorpedo implements TorpedoController {
         var mission = Mission.decode(context.missionData());
         // The tube opens and ejects the weapon over roughly three seconds.
         target = new Track(mission.position(), mission.velocity(), -3);
-        elapsed = nextScan = 0;
+        elapsed = nextScan = nextPlan = detour = 0;
         acquired = false;
         lastRange = Double.MAX_VALUE;
     }
@@ -42,6 +43,11 @@ public final class AstraTorpedo implements TorpedoController {
         double depth = Math.clamp(mark.z() + relative.z() * Math.min(lead, 8), -450, -1);
         double horizontal = here.horizontalDistanceTo(aim);
         double yawError = wrap(bearing(here, aim) - pose.heading());
+        if (elapsed >= nextPlan) {
+            detour = passage(in, yawError, horizontal, drift);
+            nextPlan = elapsed + (detour == 0 ? 1.5 : 0.65);
+        }
+        yawError = wrap(yawError + detour);
         double pitch = Math.atan2(depth - here.z(), Math.max(8, horizontal));
         if (elapsed >= nextScan) {
             safePitch = clearance(pose, yawError, distance);
@@ -60,7 +66,8 @@ public final class AstraTorpedo implements TorpedoController {
         out.publishTarget(aim.x(), aim.y(), depth);
 
         // A grazing pass outside the proximity fuse can still do useful damage.
-        if (acquired && elapsed > 7 && target.age(elapsed) < 1.3 && distance < 33 && distance > lastRange) {
+        if (acquired && elapsed > 7 && target.age(elapsed) < 1.3 && distance < 53 && distance > lastRange
+                && mark.subtract(here).dot(relative.subtract(in.velocity().linear())) > 0) {
             out.detonate();
         }
         lastRange = distance;
@@ -88,6 +95,48 @@ public final class AstraTorpedo implements TorpedoController {
             target.observe(fix, chosen.range(), elapsed, true);
             acquired = true;
         }
+    }
+
+    // Follow the predicted turn rather than a straight ray. An island
+    // cannot be cleared by the planes, so test alternate horizontal routes
+    // in order of increasing deflection, preferring the side already taken.
+    private double passage(TorpedoInput in, double turn, double distance, Vec3 drift) {
+        if (distance < 170) return 0;
+        double horizon = Math.min(1500, distance);
+        double best = Double.POSITIVE_INFINITY, offset = 0;
+        Pose pose = in.self();
+        for (int i = 0; i <= 20; i++) {
+            double shift = ((i + 1) / 2) * (i % 2 == 1 ? 0.18 : -0.18);
+            double cost = Math.abs(shift) + 0.42 * Math.abs(shift - detour);
+            if (cost >= best) continue;
+            double x = pose.position().x(), y = pose.position().y();
+            double h = pose.heading(), rate = in.velocity().angular().z();
+            double course = h + turn + shift;
+            for (double d = 0; d < horizon; d += 44) {
+                double command = steer(wrap(course - h), rate, 10, 1);
+                double next = rate + 0.181 * (0.188 * command - rate);
+                h += (next + rate) * 0.5;
+                double dx = Math.sin(h), dy = Math.cos(h);
+                h += (next + rate) * 0.5;
+                rate = next;
+                x += 44 * dx + 2 * drift.x();
+                y += 44 * dy + 2 * drift.y();
+                double width = 8 + 0.038 * d;
+                double floor = Math.max(terrain.elevationAt(x, y),
+                        Math.max(terrain.elevationAt(x + dy * width, y - dx * width),
+                                terrain.elevationAt(x - dy * width, y + dx * width)));
+                if (floor > -6) {
+                    cost += 10 + (horizon - d) / 40;
+                    break;
+                }
+            }
+            if (cost < best) {
+                best = cost;
+                offset = shift;
+                if (i == 0 && best < 1) break;
+            }
+        }
+        return offset;
     }
 
     private double clearance(Pose pose, double turn, double distance) {

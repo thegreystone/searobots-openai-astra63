@@ -16,7 +16,7 @@ public final class Astra implements SubmarineController {
     private Vec3 patrol;
     private double searchAngle, patrolDeadline;
     private double lastShot, withdrawUntil;
-    private int salvo, fired;
+    private int salvo, fired, burst;
 
     private List<Vec3> weapons;
     private Vec3 lastObserver;
@@ -173,24 +173,30 @@ public final class Astra implements SubmarineController {
         double angle = Math.abs(wrap(heading - state.pose().heading()));
         if (now - lastShot > 65) salvo = 0;
         // Leave a fuel reserve for the chase, even when counterfiring.
-        double launchRange = 3750 - 220 * (fired / 2);
+        double launchRange = 3720 - 320 * (fired / 2);
         Vec3 v = contact.velocity();
         // Save later pairs if the target can keep running straight past the fuel horizon.
         if (salvo == 0 && fired >= 2 && now >= threatUntil) {
+            double closing = -v.dot(mark.subtract(here)) / range;
+            double room = area.distanceToBoundary(mark.x(), mark.y());
+            double allowance = Math.clamp((2000 - room) * 0.5, 0, 550);
+            double viable = 2790 + 55 * Math.clamp(closing, -8, 12) + allowance;
+            launchRange = Math.min(launchRange, viable);
             double travel = intercept(mark.subtract(here), v, 22);
             var coast = mark.add(v.scale(175));
             if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
         }
-        if (salvo == 1) launchRange += 450;
-        double maxAngle = range < 3200 || salvo == 1 ? 2.45 : 1.55;
+        if (salvo > 0) launchRange = 4100;
+        double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
-        if (now - lastShot < 8 || now < withdrawUntil) return;
+        if (now - lastShot < (burst == 3 ? 5.5 : 8) || now < withdrawUntil) return;
         out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
         out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
+        if (salvo == 0) burst = range < 2300 ? 3 : 2;
         lastShot = now;
         salvo++;
         fired++;
-        if (salvo == 2 || state.torpedoesRemaining() == 1) {
+        if (salvo == burst || state.torpedoesRemaining() == 1) {
             withdrawUntil = now + 165;
             salvo = 0;
         }
