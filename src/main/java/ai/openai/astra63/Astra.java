@@ -378,7 +378,12 @@ public final class Astra implements SubmarineController {
         if (salvo > 0) launchRange = 4100;
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
-        if (now - lastShot < (burst == 3 ? 5.5 : 8)) return;
+        double interval = burst == 3 ? 5.5 : 8;
+        // With no immediate threat, stagger the last triple against
+        // a fast retreat so a single turn is less likely to beat all three.
+        if (salvo == 1 && burst == 3 && outranSalvo && state.torpedoesRemaining() == 2
+                && now >= threatUntil) interval = 12;
+        if (now - lastShot < interval) return;
         if (now < withdrawUntil) {
             // A nearby hull can come into view just after our first blind
             // shot. Complete the pair while the bow still faces the contact.

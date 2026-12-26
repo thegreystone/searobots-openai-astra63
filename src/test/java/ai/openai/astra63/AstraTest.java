@@ -355,6 +355,29 @@ class AstraTest {
     }
 
     @Test
+    void staggersTheFinalTripleOnlyWhenThereIsNoReturnFire() {
+        for (boolean incoming : List.of(true, false)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            longExchange(sub, orders, true);
+            for (int pass = 1; pass <= 3; pass++) approach(sub, orders, pass);
+            assertEquals(5, orders.shots);
+            if (incoming) {
+                for (int i = 0; i < 2; i++) {
+                    var torpedo = new SonarContact(0, 60, 1400 - 100 * i, true, 23, 0.01, 20, 0, 1,
+                            Double.NaN, -80, SonarContact.Classification.TORPEDO);
+                    sub.onTick(new Sounding(79500 + 250 * i, List.of(torpedo), 3), orders);
+                }
+            }
+            for (int i = 0; i <= 3; i++) {
+                sub.onTick(new Sounding(80000 + i * 300, List.of(echo(0, 1720, -80)), 8 - orders.shots), orders);
+                if (i == 1) assertEquals(incoming ? 7 : 6, orders.shots);
+            }
+            assertEquals(8, orders.shots);
+        }
+    }
+
+    @Test
     void reservesTheFinalSalvoUnlessOurBlastWasNearTheContact() {
         for (int miss : List.of(75, 600)) {
             var sub = new Astra();

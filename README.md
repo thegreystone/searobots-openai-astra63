@@ -67,6 +67,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   a long exchange, Astra can send one weapon at long range and save three for a close salvo.
   With more than 90% hull strength it tries to get within 1,840 metres for that salvo,
   inside the distance a torpedo can gain on a full-speed boat in a straight chase.
+  If the final three go together and there is no sign of return fire, Astra
+  waits 12 seconds before the second shot to spread out the approaches.
   In other engagements a healthy boat saves the final pair for a close shot in open
   water. It can counterfire earlier unless the target has already escaped at speed
   during a later chase. With less than 70% hull strength, Astra takes an earlier
