@@ -66,7 +66,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   With more than 90% hull strength it tries to get within 1,840 metres for that salvo,
   inside the distance a torpedo can gain on a full-speed boat in a straight chase.
   In other engagements a healthy boat saves the final pair for a close shot in open
-  water unless under attack.
+  water unless under attack. With less than 70% hull strength, Astra takes an earlier
+  shot against a slow target because damage also limits its own escape speed.
   After a confirmed proximity hit, Astra can fire from farther out on the next approach
   because the damage slows the target. If sonar has lost the boat, the explosion
   bearing and range give the next seeker a new starting position.
