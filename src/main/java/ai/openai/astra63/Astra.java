@@ -166,7 +166,8 @@ public final class Astra implements SubmarineController {
             // Pursue a running contact before it has room to turn back on us.
             if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
             attack(now, state, mark, range, out);
-        } else if (age > 16 && age < 90 && range > 950 && range < 2800
+        } else if (age > 16 && range > 950
+                && ((age < 90 && range < 2800) || (age < 130 && range < 3400 && v.length() < 11))
                 && state.torpedoesRemaining() >= 4 && now - lastShot > 320
                 && now >= threatUntil && Math.abs(wrap(bearing(state.pose().position(), mark)
                         - state.pose().heading())) < 1.2) {
@@ -295,7 +296,15 @@ public final class Astra implements SubmarineController {
         if (salvo > 0) launchRange = 4100;
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
-        if (now - lastShot < (burst == 3 ? 5.5 : 8) || now < withdrawUntil) return;
+        if (now - lastShot < (burst == 3 ? 5.5 : 8)) return;
+        if (now < withdrawUntil) {
+            // A nearby hull can come into view just after our first blind
+            // shot. Complete the pair while the bow still faces the contact.
+            if (fired == 1 && burst == 1 && now - lastShot < 35 && range < 2750 && angle < 1.4) {
+                launch(now, state, mark, v, out);
+            }
+            return;
+        }
         // One weapon can force a fast boat to turn away. Keep enough
         // for a close salvo when it next turns in to attack.
         if (salvo == 0) {

@@ -88,18 +88,50 @@ class AstraTest {
         sub.onMatchStart(WORLD);
         var orders = new Orders();
         sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
-        sub.onTick(new Sounding(3200, List.of(), 8, -80, List.of(), 960), orders);
+        sub.onTick(new Sounding(5200, List.of(), 8, -80, List.of(), 360), orders);
         assertNull(orders.shot);
-        sub.onTick(new Sounding(3500, List.of(), 8, -80, List.of(), 1050), orders);
+        sub.onTick(new Sounding(5500, List.of(), 8, -80, List.of(), 460), orders);
         assertEquals(Purpose.EVADE, orders.purpose);
         assertEquals(new Vec3(0, 3800, -80), Mission.decode(orders.shot.missionData()).position());
-        sub.onTick(new Sounding(4000, List.of(), 7, -80, List.of(), 1200), orders);
+        sub.onTick(new Sounding(6000, List.of(), 7, -80, List.of(), 610), orders);
         assertEquals(1, orders.shots);
 
         sub.onMatchStart(WORLD);
         sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
-        sub.onTick(new Sounding(5000, List.of(), 8, -80, List.of(), 1500), orders);
+        sub.onTick(new Sounding(7000, List.of(), 8, -80, List.of(), 1500), orders);
         assertEquals(1, orders.shots);
+    }
+
+    @Test
+    void checksTheLastPositionOfAFastBoatOnlyFromCloseRange() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        for (int i = 0; i <= 12; i++) {
+            sub.onTick(new Sounding(250 * i, List.of(echo(0, 3900 + 75 * i, -80))), orders);
+        }
+        sub.onTick(new Sounding(6000, List.of(), 8, -80, List.of(), 2350), orders);
+        assertNull(orders.shot);
+        sub.onTick(new Sounding(6500, List.of(), 8, -80, List.of(), 2900), orders);
+        assertEquals(1, orders.shots);
+    }
+
+    @Test
+    void canCompleteTheOpeningPairAfterQuickConfirmation() {
+        for (int range : List.of(2600, 3100)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
+            sub.onTick(new Sounding(5500, List.of(), 8, -80, List.of(), 460), orders);
+            assertEquals(1, orders.shots);
+            for (int i = 1; i <= 3; i++) {
+                sub.onTick(new Sounding(5500 + 500 * i, List.of(echo(0, range, -80)),
+                        8 - orders.shots, -80, List.of(), 460 + 150 * i), orders);
+            }
+            assertEquals(range == 2600 ? 2 : 1, orders.shots);
+            assertEquals(Purpose.EVADE, orders.purpose);
+        }
     }
 
     @Test
