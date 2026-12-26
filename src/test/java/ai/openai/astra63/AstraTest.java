@@ -489,6 +489,20 @@ class AstraTest {
     }
 
     @Test
+    void checksTheLastFixOfADamagedTargetBeforeLeavingTheArea() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        var blast = new ExplosionEvent(0, 3500, true, 42, true);
+        sub.onTick(new Sounding(10000, List.of(), 0, -80, List.of(), 0, List.of(blast)), orders);
+        sub.onTick(new Sounding(20000, List.of(), 0), orders);
+        assertEquals(Purpose.PATROL, orders.purpose);
+        assertEquals(3500, orders.goal.y(), 1);
+        sub.onTick(new Sounding(45000, List.of(), 0), orders);
+        assertNotEquals(3500, orders.goal.y(), 1);
+    }
+
+    @Test
     void resumesCoverageAfterALongGapEvenWithShotsAlreadyFired() {
         var sub = new Astra();
         var orders = new Orders();
