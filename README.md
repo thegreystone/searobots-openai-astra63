@@ -1,8 +1,8 @@
 # OpenAI Astra 6.3
 
 A Java 25 controller for one-on-one [SeaRobots](https://github.com/thegreystone/searobots) matches.
-The entry point is `ai.openai.astra63.Astra`, with **A6** on the sail. The only production dependency is
-`searobots-api` 0.1.4. The engine and viewer stay outside the submission sources.
+The entry point is `ai.openai.astra63.Astra`, with **A3** on the sail. The only production dependency is
+`searobots-api` 0.1.5. The engine and viewer stay outside the submission sources.
 
 ## Run locally
 

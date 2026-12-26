@@ -24,7 +24,7 @@ public final class Astra implements SubmarineController {
     private double breakUntil, breakCourse;
 
     @Override public String name() { return "OpenAI Astra 6.3"; }
-    @Override public String shortName() { return "A6"; }
+    @Override public String shortName() { return "A3"; }
     @Override public TorpedoController createTorpedoController() { return new AstraTorpedo(); }
 
     @Override
@@ -70,9 +70,18 @@ public final class Astra implements SubmarineController {
             purpose = point.purpose();
         } else {
             Vec3 mark = engage(now, state, out);
-            if (now < threatUntil || now < breakUntil || (now < withdrawUntil && mark != null)) {
+            if (now < threatUntil || now < breakUntil || (mark != null
+                    && (now < withdrawUntil || now - lastShot < 50))) {
                 double away = now < breakUntil ? breakCourse
                         : (now < threatUntil ? threatBearing : bearing(here, mark)) + Math.PI;
+                // When pointing straight at the threat, a small change in
+                // bearing can otherwise reverse the rudder on every update.
+                double heading = state.pose().heading();
+                double delta = wrap(away - heading);
+                if (Math.abs(delta) > 2.45 && now >= breakUntil) {
+                    double yaw = state.velocity().angular().z();
+                    away = heading + Math.copySign(2.4, Math.abs(yaw) > 0.006 ? yaw : delta);
+                }
                 goal = here.add(new Vec3(1300 * Math.sin(away), 1300 * Math.cos(away), 0));
                 purpose = Purpose.EVADE;
                 depth = now < breakUntil ? -145 : -35;
@@ -167,7 +176,8 @@ public final class Astra implements SubmarineController {
         double heading = bearing(here, mark);
         double angle = Math.abs(wrap(heading - state.pose().heading()));
         if (now - lastShot > 65) salvo = 0;
-        double launchRange = fired < 2 ? 4400 : 3990;
+        // Leave a fuel reserve for the chase, even when counterfiring.
+        double launchRange = 3750 - 220 * (fired / 2);
         Vec3 v = contact.velocity();
         // Save later pairs if the target can keep running straight past the fuel horizon.
         if (salvo == 0 && fired >= 2 && now >= threatUntil) {
@@ -175,9 +185,10 @@ public final class Astra implements SubmarineController {
             var coast = mark.add(v.scale(175));
             if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
         }
-        double maxAngle = range < 3200 ? 2.45 : 1.55;
+        if (salvo == 1) launchRange += 450;
+        double maxAngle = range < 3200 || salvo == 1 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
-        if (now - lastShot < 10 || now < withdrawUntil) return;
+        if (now - lastShot < 8 || now < withdrawUntil) return;
         out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
         out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
         lastShot = now;

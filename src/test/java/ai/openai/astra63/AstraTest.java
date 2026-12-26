@@ -26,7 +26,7 @@ class AstraTest {
     void serviceRegistrationAndIndependentSeekers() {
         assertTrue(ServiceLoader.load(SubmarineController.class).stream().anyMatch(p -> p.type() == Astra.class));
         var sub = new Astra();
-        assertEquals("A6", sub.shortName());
+        assertEquals("A3", sub.shortName());
         assertInstanceOf(AstraTorpedo.class, sub.createTorpedoController());
         assertNotSame(sub.createTorpedoController(), sub.createTorpedoController());
     }

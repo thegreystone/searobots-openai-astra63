@@ -49,8 +49,11 @@ public final class AstraTorpedo implements TorpedoController {
         }
         pitch = Math.clamp(Math.max(pitch, safePitch), -0.92, 0.92);
         var rate = in.velocity().angular();
-        out.setRudder(fin(yawError, rate.z(), 10));
-        out.setSternPlanes(fin(pitch - pose.pitch() - 0.005, rate.y(), 6));
+        // Long-range fixes wobble between pings. Avoid paying drag for fast
+        // corrections when there is still plenty of time to converge.
+        double cruise = Math.clamp((distance - 400) / 650, 0, 1);
+        out.setRudder(steer(yawError, rate.z(), 10, cruise));
+        out.setSternPlanes(steer(pitch - pose.pitch() - 0.005, rate.y(), 6, cruise));
         // Tighten a turn after a miss, then accelerate once the nose is back on target.
         boolean turn = Math.abs(yawError) > 1.25 && distance < 800 && in.speed() > 9;
         out.setThrottle(turn ? 0 : 1);
@@ -97,6 +100,13 @@ public final class AstraTorpedo implements TorpedoController {
             lower = Math.max(lower, Math.atan2(z - p.z(), Math.max(30, d - 65)));
         }
         return lower;
+    }
+
+    private static double steer(double error, double rate, double tau, double cruise) {
+        double fast = fin(error, rate, tau);
+        double gentle = Math.clamp(1.1 * error - 5 * rate, -0.66, 0.66);
+        double blend = cruise * Math.clamp(1.5 - 2.5 * Math.abs(error), 0, 1);
+        return fast + blend * (gentle - fast);
     }
 
     // Under full counter-rudder the angular rate decays exponentially toward -peak.
