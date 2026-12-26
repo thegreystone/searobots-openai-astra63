@@ -103,6 +103,22 @@ class AstraTest {
     }
 
     @Test
+    void discardsOldMotionForCloseReacquisition() {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        for (int i = 0; i <= 12; i++) {
+            sub.onTick(new Sounding(9000 + i * 250, List.of(echo(0, 5500 + i * 75, -80)), 6), orders);
+        }
+        assertEquals(2, orders.shots);
+        sub.onTick(new Sounding(24500, List.of(echo(0, 2450, -80)), 6), orders);
+        assertEquals(3, orders.shots);
+        assertEquals(Vec3.ZERO, Mission.decode(orders.shot.missionData()).velocity());
+    }
+
+    @Test
     void conservesOnlyAfterBothBoatsEscapeASalvo() {
         assertEquals(1, shotsOnSecondApproach(true));
         assertEquals(2, shotsOnSecondApproach(false));

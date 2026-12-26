@@ -211,7 +211,12 @@ public final class Astra implements SubmarineController {
                     }
                 }
             } else if (echo.classification() != SonarContact.Classification.UNKNOWN) {
-                if (contact == null) contact = new Track(point, Vec3.ZERO, now);
+                // A nearby boat reappearing after a long gap can be on a
+                // completely different course. Don't defer a close shot
+                // based on a stale estimate that it is still running away.
+                if (contact == null || (contact.age(now) > 90 && echo.range() < 3000)) {
+                    contact = new Track(point, Vec3.ZERO, now);
+                }
                 contact.observe(point, echo.range(), now, false);
             }
         }

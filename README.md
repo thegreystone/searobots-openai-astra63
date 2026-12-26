@@ -77,7 +77,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   how much distance it can put between itself and an incoming torpedo on longer courses.
 * [Track](src/main/java/ai/openai/astra63/Track.java) converts slant-range echoes to world positions
   and fits velocity using weighted linear regression. A shorter fitting window lets the seeker
-  respond to changes of course at close range.
+  respond to changes of course at close range. When a boat reappears nearby after a long
+  gap, Astra starts a new track so its previous speed cannot delay the shot.
 * [AstraTorpedo](src/main/java/ai/openai/astra63/AstraTorpedo.java) receives just a position and
   velocity at launch. Each weapon runs its own sonar and keeps separate tracks for the
   launcher and target. It compensates for current, tests alternate turns around islands
