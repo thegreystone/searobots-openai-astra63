@@ -78,7 +78,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   sonar fix suggests a possible grazing hit. In a long chase, this lets Astra
   take its last salvo from up to 2,970 metres.
   When a contact disappears, Astra can send one seeker ahead to check the last
-  estimated position. It gives a slower contact a longer search window. When
+  estimated position. It gives a slower contact a longer search window. If a
+  possible hit is followed by a track below 8 m/s, a healthy Astra can check
+  the last estimate from as far as 3,950 metres. When
   skimming a shoal with less than 70% hull strength, it keeps the shorter window
   and waits until the last estimate is within 2,800 metres. For a fast
   head-on approach, the seeker can check up to 90 seconds farther along the last

@@ -374,6 +374,27 @@ class AstraTest {
     }
 
     @Test
+    void sendsOneLongRangeSeekerOnALostSlowTrackOnlyWithEvidenceOfDamage() {
+        record Case(boolean confirmed, int miss, int hp, boolean send) {}
+        for (var c : List.of(new Case(true, 0, 1000, true), new Case(false, 65, 1000, true),
+                new Case(false, 650, 1000, false), new Case(true, 0, 400, false))) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            sub.onTick(new Sounding(0, List.of(echo(0, 3500, -80))), orders);
+            sub.onTick(new Sounding(400, List.of(), 7), orders);
+            var blast = new ExplosionEvent(0, 4800 + c.miss(), true, 8, c.confirmed());
+            var hull = List.of(echo(0, 4800, -80));
+            sub.onTick(new Sounding(5000, hull, 6, -80, List.of(), 0, List.of(blast)), orders);
+            sub.onTick(new Sounding(11000, hull, 6), orders);
+            assertEquals(2, orders.shots);
+            sub.onTick(new Sounding(18500, List.of(), 6, -80, List.of(), 950, List.of(), c.hp()), orders);
+            sub.onTick(new Sounding(19000, List.of(), 5, -80, List.of(), 1100, List.of(), c.hp()), orders);
+            assertEquals(c.send() ? 3 : 2, orders.shots);
+        }
+    }
+
+    @Test
     void aSlowTargetOnTheNextPassAllowsAnEarlierPair() {
         for (int seconds : List.of(240, 365, 600)) {
             var sub = new Astra();

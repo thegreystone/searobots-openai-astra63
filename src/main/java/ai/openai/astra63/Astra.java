@@ -208,6 +208,9 @@ public final class Astra implements SubmarineController {
             boolean deep = state.pose().position().z() < -12;
             boolean probe = (age < 90 && range < 2800) ||
                     ((deep || state.hp() >= 700) && age < 130 && range < 3400 && v.length() < 11);
+            // A hit followed by a slow track makes the last fix useful
+            // even when the next approach is hidden behind a headland.
+            if ((hit || possibleHit) && state.hp() >= 700 && v.length() < 8 && range < 3950) probe = true;
             // A fast bow-on target can cover a kilometre in a sonar shadow.
             // Let a single seeker check farther along that course.
             if (!probe && age > COAST_SECONDS && v.dot(delta) < -9 * range) {
