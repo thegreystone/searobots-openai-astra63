@@ -221,6 +221,37 @@ class AstraTest {
     }
 
     @Test
+    void startsTheDiveEarlierAtSpeedAfterACloseOpeningSalvo() {
+        record Pursuit(long tick, double range, double speed) implements SubmarineInput {
+            @Override public double deltaTimeSeconds() { return 0.02; }
+            @Override public SubmarineState self() {
+                var velocity = new Velocity(new Vec3(0, speed, 0), Vec3.ZERO);
+                return new SubmarineState(Pose.at(0, 0, -35, 0), velocity, 1000, 5);
+            }
+            @Override public EnvironmentSnapshot environment() {
+                return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());
+            }
+            @Override public List<SonarContact> activeSonarReturns() {
+                return List.of(new SonarContact(Math.PI, 60, range, true, 23, 0.01, 8, 0, 1,
+                        Double.NaN, -35, SonarContact.Classification.TORPEDO));
+            }
+        }
+        for (int speed : List.of(9, 15)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            for (int i = 0; i < 3; i++) {
+                sub.onTick(new Sounding(300 * i, List.of(echo(0, 2100, -80)), 8 - i), orders);
+            }
+            assertEquals(3, orders.shots);
+            sub.onTick(new Pursuit(4000, 490, speed), orders);
+            sub.onTick(new Pursuit(4250, 430, speed), orders);
+            assertEquals(Purpose.EVADE, orders.purpose);
+            assertEquals(speed > 12 ? -145 : -35, orders.goal.z());
+        }
+    }
+
+    @Test
     void reservesTheFinalPairInOpenWaterButCanStillCounterfire() {
         var sub = new Astra();
         sub.onMatchStart(WORLD);

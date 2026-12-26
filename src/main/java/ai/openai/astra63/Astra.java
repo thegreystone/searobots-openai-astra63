@@ -253,7 +253,11 @@ public final class Astra implements SubmarineController {
             if (previousRange > nearest + 22) lastInbound = now;
         }
         // Hold the turn and dive through several pings to build up angular speed.
-        if (nearest < 250 && now >= breakUntil && now - lastShot > 40) {
+        // Allow extra turning room when a close encounter opens with
+        // a triple. Give outgoing weapons time to clear the boat.
+        boolean surprised = fired == 3 && burst == 3 && now - lastShot > 50
+                && now - lastShot < 255 && in.self().surgeSpeed() > 12;
+        if (nearest < (surprised ? 460 : 250) && now >= breakUntil && now - lastShot > 40) {
             var state = in.self();
             double side = wrap(state.pose().heading() - threatBearing);
             breakCourse = state.pose().heading() + Math.copySign(2.7, side);
