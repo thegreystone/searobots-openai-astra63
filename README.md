@@ -70,7 +70,8 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   a seeker ping from the direction of a recently tracked contact.
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
   line of sight to each part of the arena. If a patrol turns up no contacts, Astra aims
-  for a position that lets it check water it hasn't seen recently.
+  for a position that lets it check water it hasn't seen recently. As the patrol
+  progresses, it gives more weight to areas that have never been in view.
 * [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
   a patrol leg. It projects the boat's motion up to 84 seconds ahead, checks the water swept
   by the bow and backs out if the hull gets trapped. During withdrawal it also compares

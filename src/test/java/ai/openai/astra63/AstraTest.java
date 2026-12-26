@@ -259,6 +259,23 @@ class AstraTest {
     }
 
     @Test
+    void latePatrolPrioritizesWaterOutsideAllPreviousSonarSweeps() {
+        var search = new Search(WORLD);
+        // The northern half has had no coverage, while the water around
+        // the boat has not been checked in over 40 minutes.
+        double now = 0;
+        for (int y = -6000; y <= 0; y += 2000) {
+            for (int x = -6000; x <= 6000; x += 2000) {
+                if (Math.hypot(x, y) > 7000) continue;
+                search.survey(new Vec3(x, y, -30), now);
+                now += 60;
+            }
+        }
+        var goal = search.choose(new Vec3(0, -3500, -30), 6500);
+        assertTrue(goal.y() > 2500);
+    }
+
+    @Test
     void routesAroundAnIslandAndClearsTheRouteForANewGoal() {
         int n = 81;
         double[] heights = new double[n * n];

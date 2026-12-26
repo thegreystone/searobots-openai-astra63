@@ -55,7 +55,11 @@ final class Search {
             double reward = 0;
             for (int j = 0; j < count; j++) {
                 if (now - seen[j] > 200 && visible(site, cells[j])) {
-                    reward += Math.min(1, (now - seen[j]) / 2400);
+                    // A sheltered bay may be visible from only a handful of
+                    // sites. Prioritize unexplored water as the search goes on.
+                    double value = Math.min(1, (now - seen[j]) / 2400);
+                    if (seen[j] < 0) value += Math.clamp((now - 2000) / 900, 0, 4);
+                    reward += value;
                 }
             }
             double score = reward / (4000 + distance);
