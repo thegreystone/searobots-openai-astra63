@@ -440,7 +440,8 @@ public final class Astra implements SubmarineController {
     private void launch(double now, SubmarineState state, Vec3 mark, Vec3 v, SubmarineOutput out) {
         double heading = bearing(state.pose().position(), mark);
         out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
-        out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
+        var mission = new Mission(mark, v, state.torpedoesRemaining() <= 3 && (outranSalvo || fastEscape));
+        out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, mission.encode()));
         lastShot = now;
         salvo++;
         fired++;

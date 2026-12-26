@@ -13,7 +13,9 @@ public final class AstraTorpedo implements TorpedoController {
     private double nextScan;
     private double nextPlan, detour;
     private double lastRange;
-    private boolean acquired;
+    private boolean acquired, anticipateTurn;
+    private Vec3 smoothedVelocity;
+    private double turnRate;
 
     @Override
     public void onLaunch(TorpedoLaunchContext context) {
@@ -24,6 +26,9 @@ public final class AstraTorpedo implements TorpedoController {
         launcher = new Track(context.launchPosition(), Vec3.ZERO, 0);
         elapsed = nextScan = nextPlan = detour = 0;
         acquired = false;
+        smoothedVelocity = null;
+        turnRate = 0;
+        anticipateTurn = mission.anticipateTurn();
         lastRange = Double.MAX_VALUE;
     }
 
@@ -37,9 +42,21 @@ public final class AstraTorpedo implements TorpedoController {
         var mark = target.at(elapsed);
         double distance = here.distanceTo(mark);
         var drift = in.groundVelocity().subtract(in.velocity().linear());
-        var relative = target.velocity().subtract(drift);
+        Vec3 v = target.velocity();
+        var relative = v.subtract(drift);
         double speed = Math.max(18, in.speed());
         double lead = Math.min(75, intercept(mark.subtract(here), relative, speed));
+        if (anticipateTurn && distance < 410 && target.age(elapsed) < 1.6 && v.length() > 10.5
+                && Math.abs(turnRate) > 0.014 && in.fuelRemaining() > 12) {
+            // The fitted velocity lags a turn by a few pings. Rotate it
+            // towards the expected mean heading during the remaining run.
+            double fade = Math.clamp((410 - distance) / 210, 0, 1)
+                    * Math.clamp((Math.abs(turnRate) - 0.014) / 0.02, 0, 1);
+            double angle = Math.clamp(turnRate * (4 + Math.min(lead, 9) * 0.25), -0.55, 0.55) * fade;
+            double c = Math.cos(angle), s = Math.sin(angle);
+            relative = new Vec3(c * v.x() + s * v.y(), c * v.y() - s * v.x(), v.z()).subtract(drift);
+            lead = Math.min(75, intercept(mark.subtract(here), relative, speed));
+        }
         Vec3 aim = mark.add(relative.scale(lead));
         double depth = Math.clamp(mark.z() + relative.z() * Math.min(lead, 8), -450, -1);
         double horizontal = here.horizontalDistanceTo(aim);
@@ -103,9 +120,26 @@ public final class AstraTorpedo implements TorpedoController {
         }
         if (home != null) launcher.observe(home, here.distanceTo(home), elapsed, true);
         if (fix != null) {
+            boolean fresh = acquired && target.age(elapsed) < 1.6;
             target.observe(fix, range, elapsed, true);
+            if (anticipateTurn) estimateTurn(target.velocity(), fresh);
             acquired = true;
         }
+    }
+
+    // With a one-second ping interval the smoothed velocity lags the
+    // current one by about eight seconds. Use their cross product to
+    // estimate signed yaw rate, restarting whenever the echoes lapse.
+    private void estimateTurn(Vec3 v, boolean fresh) {
+        if (!fresh) {
+            smoothedVelocity = v;
+            turnRate = 0;
+            return;
+        }
+        double rate = (v.x() * smoothedVelocity.y() - v.y() * smoothedVelocity.x())
+                / (8 * Math.max(80, v.x() * v.x() + v.y() * v.y()));
+        turnRate += 0.4 * (Math.clamp(rate, -0.08, 0.08) - turnRate);
+        smoothedVelocity = smoothedVelocity.add(v.subtract(smoothedVelocity).scale(0.125));
     }
 
     // Follow the predicted turn rather than a straight ray. An island

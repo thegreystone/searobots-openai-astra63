@@ -348,10 +348,12 @@ class AstraTest {
             approach(sub, orders, pass);
             assertEquals(2 + pass, orders.shots);
         }
+        assertFalse(Mission.decode(orders.shot.missionData()).anticipateTurn());
         sub.onTick(new Sounding(80000, List.of(echo(0, 2090, -80)), 3), orders);
         assertEquals(5, orders.shots);
         sub.onTick(new Sounding(81100, List.of(echo(0, 1760, -80)), 3), orders);
         assertEquals(6, orders.shots);
+        assertTrue(Mission.decode(orders.shot.missionData()).anticipateTurn());
     }
 
     @Test
@@ -568,6 +570,30 @@ class AstraTest {
         assertTrue(orders.aim.z() < -100);
         assertTrue(orders.planes < 0);
         assertEquals(1, orders.throttle);
+    }
+
+    @Test
+    void anticipatesAClosingTurnOnlyOnTheDesignatedChase() {
+        var straight = new Fins();
+        var chase = new Fins();
+        var seeker = new AstraTorpedo();
+        for (boolean compensate : List.of(false, true)) {
+            var handoff = new Mission(new Vec3(0, 95, -80), new Vec3(0, 13, 0), compensate);
+            assertEquals(handoff, Mission.decode(handoff.encode()));
+            seeker.onLaunch(new TorpedoLaunchContext(WORLD.config(), SEA, new Vec3(0, 0, -80), 0, 0,
+                    handoff.encode()));
+            var orders = compensate ? chase : straight;
+            // A constant-speed arc turning to starboard, with one fix per second.
+            for (int tick = 0; tick <= 550; tick++) {
+                double angle = tick * 0.001;
+                double x = 260 * (1 - Math.cos(angle));
+                double y = 95 + 260 * Math.sin(angle);
+                var fix = echo(Math.atan2(x, y), Math.hypot(x, y), -80);
+                seeker.onTick(new Pulse(tick % 50 == 0 ? List.of(fix) : List.of()), orders);
+            }
+        }
+        assertTrue(chase.aim.x() > straight.aim.x() + 5);
+        assertTrue(chase.aim.y() < straight.aim.y());
     }
 
     @Test
