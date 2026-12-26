@@ -63,7 +63,10 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   At short range it fires three shots in quick succession. Later attacks take account of
   target motion, remaining sea room and weapon endurance. After both boats escape a
   long exchange, Astra can send one weapon at long range and save three for a close salvo.
-  A healthy boat saves the final pair for a close shot in open water unless under attack.
+  With more than 90% hull strength it tries to get within 1,840 metres for that salvo,
+  inside the distance a torpedo can gain on a full-speed boat in a straight chase.
+  In other engagements a healthy boat saves the final pair for a close shot in open
+  water unless under attack.
   After a confirmed proximity hit, Astra can fire from farther out on the next approach
   because the damage slows the target.
   When a contact disappears at close range, Astra can send one seeker ahead to check

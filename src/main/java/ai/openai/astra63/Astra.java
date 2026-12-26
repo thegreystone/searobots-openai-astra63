@@ -260,7 +260,11 @@ public final class Astra implements SubmarineController {
             var coast = mark.add(v.scale(175));
             if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
         }
-        if (outranSalvo && state.torpedoesRemaining() <= 3) launchRange = Math.min(launchRange, 2250);
+        if (outranSalvo && state.torpedoesRemaining() <= 3) {
+            // A straight stern chase gains about 8 m/s over 240 seconds.
+            // When healthy, survive another pass to get inside that range.
+            launchRange = Math.min(launchRange, state.hp() > 900 ? 1840 : 2250);
+        }
         // Closing further helps the final pair against a long stern chase.
         // Take an earlier opportunity if the target is cornered or firing.
         if (state.torpedoesRemaining() <= 2 && state.hp() > 900

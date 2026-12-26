@@ -165,10 +165,31 @@ class AstraTest {
         assertEquals(2, shotsOnSecondApproach(false));
     }
 
+    @Test
+    void savesTheFinalThreeForAShortChaseAfterRepeatedEscapes() {
+        var sub = new Astra();
+        var orders = new Orders();
+        longExchange(sub, orders, true);
+        for (int pass = 1; pass <= 3; pass++) {
+            approach(sub, orders, pass);
+            assertEquals(2 + pass, orders.shots);
+        }
+        sub.onTick(new Sounding(80000, List.of(echo(0, 2090, -80)), 3), orders);
+        assertEquals(5, orders.shots);
+        sub.onTick(new Sounding(81100, List.of(echo(0, 1760, -80)), 3), orders);
+        assertEquals(6, orders.shots);
+    }
+
     private int shotsOnSecondApproach(boolean returnFire) {
         var sub = new Astra();
-        sub.onMatchStart(WORLD);
         var orders = new Orders();
+        longExchange(sub, orders, returnFire);
+        approach(sub, orders, 1);
+        return orders.shots - 2;
+    }
+
+    private void longExchange(Astra sub, Orders orders, boolean returnFire) {
+        sub.onMatchStart(WORLD);
         sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
         sub.onTick(new Sounding(401, List.of(), 7), orders);
         assertEquals(2, orders.shots);
@@ -183,11 +204,13 @@ class AstraTest {
             sub.onTick(new Sounding(9000 + i * 250, List.of(echo(0, 7150 + i * 75, -80)), 6), orders);
         }
         assertEquals(2, orders.shots);
+    }
+
+    private void approach(Astra sub, Orders orders, int pass) {
         for (int i = 0; i <= 24; i++) {
-            sub.onTick(new Sounding(20000 + i * 250, List.of(echo(0, 4400 - i * 75, -80)),
+            sub.onTick(new Sounding(20000 * pass + i * 250, List.of(echo(0, 4400 - i * 75, -80)),
                     8 - orders.shots), orders);
         }
-        return orders.shots - 2;
     }
 
     @Test
