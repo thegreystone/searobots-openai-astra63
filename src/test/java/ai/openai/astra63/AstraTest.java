@@ -686,6 +686,37 @@ class AstraTest {
     }
 
     @Test
+    void slowsOnlyForAnOtherwiseImpassableChannelAndResumesSpeedOnEscape() {
+        record CoastalInput(TerrainMap map) implements SubmarineInput {
+            @Override public long tick() { return 6000; }
+            @Override public double deltaTimeSeconds() { return 0.02; }
+            @Override public SubmarineState self() {
+                var velocity = new Velocity(new Vec3(0, 12, 0), Vec3.ZERO);
+                return new SubmarineState(Pose.at(0, -1300, -30, 0), velocity, 1000, 8);
+            }
+            @Override public EnvironmentSnapshot environment() {
+                return new EnvironmentSnapshot(map, List.of(), WORLD.currentField());
+            }
+        }
+        for (int depth : List.of(-19, -90)) {
+            int n = 81;
+            double[] heights = new double[n * n];
+            java.util.Arrays.fill(heights, -300);
+            java.util.Arrays.fill(heights, 39 * n, 42 * n, depth);
+            var seabed = new TerrainMap(heights, n, n, -8000, -8000, 200);
+            var helm = new Helm(new MatchContext(WORLD.config(), seabed, List.of(), WORLD.currentField()));
+            var in = new CoastalInput(seabed);
+            var orders = new Orders();
+            helm.passage(in.self().pose().position(), new Vec3(0, 1300, -30), 120);
+            helm.steer(in, orders, 120, 0, -30, 15);
+            assertEquals(depth == -19, orders.throttle < 0);
+            double away = helm.escape(in, 121, Math.PI, 2200);
+            helm.steer(in, orders, 121, away, -35, 15);
+            assertEquals(1, orders.throttle);
+        }
+    }
+
+    @Test
     void deepStartMustHaveTimeToClearASubmergedShelf() {
         int n = 81;
         double[] heights = new double[n * n];

@@ -107,7 +107,10 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   search resumes on patrol after 15 minutes without a shot. With less than 70%
   hull strength, Astra allows twice as long for the slower return trip.
 * [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
-  a patrol leg. It projects the boat's motion up to 84 seconds ahead and checks for
+  a patrol leg. When the normal chart has no route inside the arena, it tries a
+  finer chart that includes shallow channels. In a channel it slows to 9 m/s
+  once above 55 metres and steers toward a nearer point. An escape order restores
+  full power. It projects the boat's motion up to 84 seconds ahead and checks for
   narrow peaks between depth samples along the bow's path. If the hull gets trapped,
   Astra backs out. If reversing would carry the stern across the arena edge,
   it eases forward until there is room to turn. During withdrawal it also compares

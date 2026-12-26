@@ -15,7 +15,8 @@ final class Helm {
     private double floor;
     private boolean brake;
     private double backUntil, reverseRudder;
-    private PathPlanner chart;
+    private PathPlanner chart, channel;
+    private double channelUntil;
     private Vec3 destination, via;
     private double replanAt;
     private boolean coastal;
@@ -30,21 +31,29 @@ final class Helm {
     void coastalChart() {
         if (coastal) return;
         coastal = true;
+        chart = localChart(false);
+    }
+
+    private PathPlanner localChart(boolean shallow) {
+        double margin = shallow ? 80 : 60;
         int n = 281;
         double edge = area.extent(), step = edge * 2 / (n - 1);
         double[] heights = new double[n * n];
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
                 double x = j * step - edge, y = i * step - edge;
-                heights[i * n + j] = area.distanceToBoundary(x, y) < 60 ? 0 : terrain.elevationAt(x, y);
+                heights[i * n + j] = area.distanceToBoundary(x, y) < margin ? 0 : terrain.elevationAt(x, y);
             }
         }
-        chart = new PathPlanner(new TerrainMap(heights, n, n, -edge, -edge, step), -23, 230, step, 125, 3);
+        var grid = new TerrainMap(heights, n, n, -edge, -edge, step);
+        return shallow ? new PathPlanner(grid, -17, 300, step, 120, 3)
+                : new PathPlanner(grid, -23, 230, step, 125, 3);
     }
 
     // Give the local turn predictor an intermediate goal when land hides the patrol point.
     Vec3 passage(Vec3 here, Vec3 goal, double now) {
-        if (!goal.equals(destination) || now >= replanAt || here.horizontalDistanceTo(via) < 380) {
+        double arrival = now < channelUntil ? 140 : 380;
+        if (!goal.equals(destination) || now >= replanAt || here.horizontalDistanceTo(via) < arrival) {
             destination = goal;
             via = goal;
             replanAt = now + 55;
@@ -55,8 +64,25 @@ final class Helm {
                 double y = here.y() + fraction * (goal.y() - here.y());
                 if (terrain.elevationAt(x, y) < -32) continue;
                 if (chart == null) chart = new PathPlanner(terrain, -25, 400, 100, 180, 3);
-                for (var step : chart.findPath(here.x(), here.y(), goal.x(), goal.y(), -30)) {
-                    if (here.horizontalDistanceTo(step) > (coastal ? 450 : 600)
+                var route = chart.findPath(here.x(), here.y(), goal.x(), goal.y(), -30);
+                // A deep-water route can run outside the arena. Try a
+                // shallower channel at half the normal chart spacing.
+                boolean blocked = route.isEmpty();
+                for (var step : route) {
+                    if (!area.contains(step.x(), step.y())) blocked = true;
+                }
+                if (blocked) {
+                    if (channel == null) channel = localChart(true);
+                    var alternative = channel.findPath(here.x(), here.y(), goal.x(), goal.y(), -30);
+                    if (!alternative.isEmpty()) {
+                        route = alternative;
+                        channelUntil = now + 31;
+                        replanAt = now + 30;
+                    }
+                }
+                double ahead = now < channelUntil ? 350 : coastal ? 450 : 600;
+                for (var step : route) {
+                    if (here.horizontalDistanceTo(step) > ahead
                             && area.distanceToBoundary(step.x(), step.y()) > (coastal ? 50 : 250)) {
                         via = step;
                         break;
@@ -72,6 +98,7 @@ final class Helm {
     // arena edge. Compare both turns and score the run beyond the turn
     // using the distance a pursuing weapon would have to cover.
     double escape(SubmarineInput in, double now, double away, double range) {
+        channelUntil = 0;
         if (now < nextEscape) return escapeCourse;
         var state = in.self();
         var pose = state.pose();
@@ -124,8 +151,12 @@ final class Helm {
         var pose = state.pose();
         var rate = state.velocity().angular();
         var p = pose.position();
+        // Finish crossing at reduced speed even on a distant echo.
+        // An escape takes priority over the patrol course.
+        boolean tight = now < channelUntil && depth >= -35;
+        if (tight && p.z() > -55) speed = Math.min(speed, 9);
         if (now >= nextPlan) {
-            plan(state, requested, in.groundVelocity().subtract(state.velocity().linear()), now);
+            plan(state, requested, in.groundVelocity().subtract(state.velocity().linear()), now, tight);
             nextPlan = now + 1;
             // At a standstill the rudder has no authority. Back through the water
             // we just cleared, reversing rudder sense to swing the bow off the hazard.
@@ -187,7 +218,7 @@ final class Helm {
         return false;
     }
 
-    private void plan(SubmarineState state, double requested, Vec3 current, double now) {
+    private void plan(SubmarineState state, double requested, Vec3 current, double now, boolean tight) {
         var pose = state.pose();
         var p = pose.position();
         // Include water under the stern and the immediate turning envelope. Hold off on
@@ -209,6 +240,8 @@ final class Helm {
         // A deep start needs time to accelerate before the planes can
         // raise the boat. Rate is about 3.8 m/s once at full speed.
         double delay = Math.max(0, 18 - now);
+        double cruise = tight && p.z() > -55 ? 9 : 14.95;
+        int horizon = tight ? 44 : reverseCourse ? 56 : 84;
         // Test headings in 15-degree increments, advancing each by two seconds per step.
         // A hard obstacle outweighs any preference for heading or smoothness.
         for (int i = -12; i <= 12; i++) {
@@ -219,8 +252,8 @@ final class Helm {
             double rate = state.velocity().angular().z(), speed = Math.max(0, state.surgeSpeed());
             double high = nearby;
             boolean unsafe = false;
-            for (int s = 2; s <= (reverseCourse ? 56 : 84); s += 2) {
-                speed += (14.95 - speed) * 0.114;
+            for (int s = 2; s <= horizon; s += 2) {
+                speed += (cruise - speed) * 0.114;
                 double v2 = speed * speed;
                 double command = rudder(wrap(candidate - heading), rate);
                 // Approximate the vehicle's steady yaw rate and 30 s response time.
@@ -231,7 +264,7 @@ final class Helm {
                 x += 2 * (speed * dx + current.x());
                 y += 2 * (speed * dy + current.y());
                 double bowX = x + 36 * dx, bowY = y + 36 * dy;
-                double width = 14 + s * 0.7;
+                double width = tight ? 11 + s * 0.2 : 14 + s * 0.7;
                 double f = Math.max(terrain.elevationAt(bowX, bowY),
                         Math.max(terrain.elevationAt(bowX - dy * width, bowY + dx * width),
                                 terrain.elevationAt(bowX + dy * width, bowY - dx * width)));
@@ -246,7 +279,8 @@ final class Helm {
                 }
                 double margin = area.distanceToBoundary(x, y);
                 if (s <= 46) high = Math.max(high, f);
-                double maxFloor = ascending ? Math.min(-16, p.z() + 3.8 * Math.max(0, s - delay) - 13) : -16;
+                double maxFloor = tight && !ascending ? -13 : -16;
+                if (ascending) maxFloor = Math.min(maxFloor, p.z() + 3.8 * Math.max(0, s - delay) - 13);
                 boolean blocked = f > maxFloor || margin < (coastal ? 52 : 90)
                         || (s <= 25 && rock(bowX, bowY, dx, dy));
                 if (s <= 30 && blocked) unsafe = true;
