@@ -295,6 +295,20 @@ class AstraTest {
     }
 
     @Test
+    void aSlowTargetOnTheNextPassAllowsAnEarlierPair() {
+        for (int seconds : List.of(240, 365, 600)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+            sub.onTick(new Sounding(401, List.of(), 7), orders);
+            assertEquals(2, orders.shots);
+            sub.onTick(new Sounding(seconds * 50, List.of(echo(0, 3150, -80)), 6), orders);
+            assertEquals(seconds == 365 ? 3 : 2, orders.shots);
+        }
+    }
+
+    @Test
     void damagedBoatTakesAnEarlierShotOnlyAgainstASlowTarget() {
         var sub = new Astra();
         var orders = new Orders();

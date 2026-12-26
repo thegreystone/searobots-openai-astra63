@@ -61,8 +61,10 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
 * [Astra](src/main/java/ai/openai/astra63/Astra.java) pings as it closes on a contact. It
   starts turning away on the first launch, normally spacing a pair eight seconds apart.
   At short range it fires three shots in quick succession. Later attacks take account of
-  target motion, remaining sea room and weapon endurance. After both boats escape a
-  long exchange, Astra can send one weapon at long range and save three for a close salvo.
+  target motion, remaining sea room and weapon endurance. On a return pass five to
+  eight minutes after a salvo, Astra can shoot from 3,250 metres if the target has
+  slowed below 10 m/s and at least five torpedoes remain. After both boats escape
+  a long exchange, Astra can send one weapon at long range and save three for a close salvo.
   With more than 90% hull strength it tries to get within 1,840 metres for that salvo,
   inside the distance a torpedo can gain on a full-speed boat in a straight chase.
   In other engagements a healthy boat saves the final pair for a close shot in open

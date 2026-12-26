@@ -281,6 +281,12 @@ public final class Astra implements SubmarineController {
             double room = area.distanceToBoundary(mark.x(), mark.y());
             double allowance = Math.clamp((2000 - room) * 0.5, 0, 550);
             double viable = 2790 + 55 * Math.clamp(closing, -8, 12) + allowance;
+            // Do not close straight into a possible counter-salvo while
+            // the target has slowed and we still have a reserve.
+            if (state.torpedoesRemaining() >= 5 && now - lastShot > 300 && now - lastShot < 500
+                    && v.length() < 10) {
+                viable = Math.max(viable, 3250);
+            }
             launchRange = Math.min(launchRange, viable);
             double travel = intercept(mark.subtract(here), v, 22);
             var coast = mark.add(v.scale(175));
