@@ -7,7 +7,7 @@ import static ai.openai.astra63.Track.*;
 /** Independent active seeker with a moving acquisition gate and inertia-aware fin control. */
 public final class AstraTorpedo implements TorpedoController {
     private TerrainMap terrain;
-    private Track target;
+    private Track target, launcher;
     private double elapsed;
     private double safePitch;
     private double nextScan;
@@ -21,6 +21,7 @@ public final class AstraTorpedo implements TorpedoController {
         var mission = Mission.decode(context.missionData());
         // The tube opens and ejects the weapon over roughly three seconds.
         target = new Track(mission.position(), mission.velocity(), -3);
+        launcher = new Track(context.launchPosition(), Vec3.ZERO, 0);
         elapsed = nextScan = nextPlan = detour = 0;
         acquired = false;
         lastRange = Double.MAX_VALUE;
@@ -74,25 +75,34 @@ public final class AstraTorpedo implements TorpedoController {
     }
 
     private void update(TorpedoInput in, Vec3 here) {
+        if (in.activeSonarReturns().isEmpty()) return;
         var predicted = target.at(elapsed);
-        double best = Double.MAX_VALUE;
-        SonarContact chosen = null;
-        Vec3 fix = null;
+        var friendly = launcher.at(elapsed);
+        double best = 1, nearest = 1, range = 0;
+        Vec3 fix = null, home = null;
         for (var echo : in.activeSonarReturns()) {
-            if (!Double.isFinite(echo.estimatedDepth())) continue;
+            if (!Double.isFinite(echo.estimatedDepth())
+                    || echo.classification() == SonarContact.Classification.TORPEDO) continue;
             var point = project(here, echo);
-            double error = predicted.distanceTo(point);
-            // The launcher's echo is usually much closer than the intended target.
-            // Compare against predicted position, widening the gate during sonar gaps.
-            double gate = 55 + 0.12 * echo.range() + 23 * target.age(elapsed);
-            if (error < gate && error < best) {
+            // Keep tracking the launcher even when the target disappears behind
+            // land. Its echo can fall well inside a stale target's search gate.
+            double tolerance = 55 + 0.12 * echo.range();
+            double error = predicted.distanceTo(point) / (tolerance + 23 * target.age(elapsed));
+            double own = friendly.distanceTo(point) / (tolerance + 23 * launcher.age(elapsed));
+            if (own < error && own < 1) {
+                if (own < nearest) {
+                    nearest = own;
+                    home = point;
+                }
+            } else if (error < best) {
                 best = error;
-                chosen = echo;
                 fix = point;
+                range = echo.range();
             }
         }
-        if (chosen != null) {
-            target.observe(fix, chosen.range(), elapsed, true);
+        if (home != null) launcher.observe(home, here.distanceTo(home), elapsed, true);
+        if (fix != null) {
+            target.observe(fix, range, elapsed, true);
             acquired = true;
         }
     }

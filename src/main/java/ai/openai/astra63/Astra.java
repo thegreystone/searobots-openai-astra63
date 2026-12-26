@@ -15,6 +15,7 @@ public final class Astra implements SubmarineController {
     private Track contact;
     private Vec3 patrol;
     private double searchAngle, patrolDeadline;
+    private int sector;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
 
@@ -37,9 +38,10 @@ public final class Astra implements SubmarineController {
         fired = 0;
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
-        salvo = 0;
+        salvo = burst = 0;
         patrol = null;
         patrolDeadline = 650;
+        sector = 0;
         weapons = List.of();
         objectives.clear();
     }
@@ -82,20 +84,35 @@ public final class Astra implements SubmarineController {
                 purpose = Purpose.EVADE;
                 depth = now < breakUntil ? -145 : -35;
             } else if (mark != null && contact != null) {
-                goal = mark.add(contact.velocity().scale(50));
+                double lead = 50;
+                // With empty tubes, close to the hull of a damaged boat.
+                // A long lead at short range just circles around the contact.
+                if (state.torpedoesRemaining() == 0 && state.hp() > 350
+                        && contact.age(now) < 10 && here.distanceTo(mark) < 900) {
+                    Vec3 drift = in.groundVelocity().subtract(state.velocity().linear());
+                    double eta = intercept(mark.subtract(here), contact.velocity().subtract(drift), speed);
+                    lead = Math.clamp(eta - 2, 0, 30);
+                    depth = Math.clamp(mark.z(), -200, -8);
+                }
+                goal = mark.add(contact.velocity().scale(lead));
                 purpose = Purpose.INTERCEPT;
             } else {
                 if (patrol == null) patrol = Vec3.ZERO;
                 if (here.horizontalDistanceTo(patrol) < 600 || now > patrolDeadline) {
                     // Sweep different sectors. Skip land and replace an unreachable goal.
-                    double radius = area.extent() * 0.55;
-                    for (int i = 0; i < 16; i++) {
-                        searchAngle += 2.4;
-                        patrol = new Vec3(radius * Math.sin(searchAngle), radius * Math.cos(searchAngle), depth);
-                        if (in.environment().terrain().elevationAt(patrol.x(), patrol.y()) < -140
-                                && area.contains(patrol.x(), patrol.y())) break;
+                    if (now > 950 && fired == 0) {
+                        patrol = sweep(in.environment().terrain(), here, depth);
+                        patrolDeadline = now + 450;
+                    } else {
+                        double radius = area.extent() * 0.55;
+                        for (int i = 0; i < 16; i++) {
+                            searchAngle += 2.4;
+                            patrol = new Vec3(radius * Math.sin(searchAngle), radius * Math.cos(searchAngle), depth);
+                            if (in.environment().terrain().elevationAt(patrol.x(), patrol.y()) < -140
+                                    && area.contains(patrol.x(), patrol.y())) break;
+                        }
+                        patrolDeadline = now + 720;
                     }
-                    patrolDeadline = now + 720;
                 }
                 goal = helm.passage(here, patrol, now);
                 purpose = Purpose.PATROL;
@@ -104,6 +121,24 @@ public final class Astra implements SubmarineController {
         out.setStatus(purpose.name());
         out.publishStrategicWaypoint(new Waypoint(goal.x(), goal.y(), depth, true), purpose);
         helm.steer(in, out, now, bearing(here, goal), depth, speed);
+    }
+
+    // Repeated central transits cannot see into a bay hidden behind
+    // islands. Approach successive sectors from the outer ring instead.
+    private Vec3 sweep(TerrainMap terrain, Vec3 here, double depth) {
+        if (sector == 0) searchAngle = bearing(Vec3.ZERO, here);
+        for (int n = 0; n < 8; n++) {
+            double radius = sector++ % 16 < 8 ? 0.72 : 0.54;
+            searchAngle += 0.83;
+            for (int i = 0; i < 15; i++) {
+                double a = searchAngle + (i % 3 - 1) * 0.12;
+                double r = area.extent() * (radius + ((i / 3 + 1) / 2) * (i / 3 % 2 == 0 ? -0.08 : 0.08));
+                var point = new Vec3(r * Math.sin(a), r * Math.cos(a), depth);
+                if (terrain.elevationAt(point.x(), point.y()) < -95
+                        && area.distanceToBoundary(point.x(), point.y()) > 600) return point;
+            }
+        }
+        return Vec3.ZERO;
     }
 
     private boolean arrived(Vec3 p, StrategicWaypoint point) {
@@ -115,6 +150,7 @@ public final class Astra implements SubmarineController {
         var mark = contact.at(now);
         var delta = mark.subtract(state.pose().position());
         double range = delta.length();
+        if (range < 1) return mark;
         var v = contact.velocity();
         double age = contact.age(now);
         out.publishContactEstimate(new ContactEstimate(mark.x(), mark.y(), 0.95, 1,

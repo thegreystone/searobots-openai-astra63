@@ -83,6 +83,18 @@ class AstraTest {
     }
 
     @Test
+    void closesAtTargetDepthAfterFiringLastWeapon() {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        sub.onTick(new Sounding(0, List.of(echo(0, 500, -63)), 0), orders);
+        assertNull(orders.shot);
+        assertEquals(-63, orders.goal.z());
+        assertEquals(0, orders.goal.x());
+        assertEquals(Math.sqrt(500 * 500 - 17 * 17), orders.goal.y(), 1e-6);
+    }
+
+    @Test
     void seekerRejectsNearbyLaunchEchoAndSteersTowardMovingContact() {
         var seeker = new AstraTorpedo();
         var location = new Vec3(0, 0, -80);
@@ -98,6 +110,24 @@ class AstraTest {
         assertTrue(orders.aim.z() < -100);
         assertTrue(orders.planes < 0);
         assertEquals(1, orders.throttle);
+    }
+
+    @Test
+    void seekerKeepsLauncherSeparateAcrossLossOfTarget() {
+        var seeker = new AstraTorpedo();
+        var location = new Vec3(0, 0, -80);
+        var mission = new Mission(new Vec3(0, 1200, -80), Vec3.ZERO);
+        seeker.onLaunch(new TorpedoLaunchContext(WORLD.config(), SEA, location, 0, 0, mission.encode()));
+        var own = echo(Math.PI, 50, -80);
+        var orders = new Fins();
+        seeker.onTick(new Pulse(List.of(own, echo(0, 1200, -80))), orders);
+        // The acquisition gate grows past the launch point after a minute.
+        for (int i = 0; i < 4000; i++) {
+            seeker.onTick(new Pulse(i % 50 == 0 ? List.of(own) : List.of()), orders);
+        }
+        assertEquals(1200, orders.aim.y(), 1);
+        seeker.onTick(new Pulse(List.of(echo(0, 950, -80), own)), orders);
+        assertEquals(950, orders.aim.y(), 1);
     }
 
     private record Pulse(List<SonarContact> activeSonarReturns) implements TorpedoInput {
@@ -156,10 +186,14 @@ class AstraTest {
                 Double.NaN, depth, SonarContact.Classification.SUBMARINE);
     }
 
-    private record Sounding(long tick, List<SonarContact> activeSonarReturns) implements SubmarineInput {
+    private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo) implements SubmarineInput {
+        Sounding(long tick, List<SonarContact> returns) {
+            this(tick, returns, 8);
+        }
+
         @Override public double deltaTimeSeconds() { return 0.02; }
         @Override public SubmarineState self() {
-            return new SubmarineState(Pose.at(0, 0, -80, 0), Velocity.ZERO, 1000, 8);
+            return new SubmarineState(Pose.at(0, 0, -80, 0), Velocity.ZERO, 1000, ammo);
         }
         @Override public EnvironmentSnapshot environment() {
             return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());
@@ -168,7 +202,9 @@ class AstraTest {
 
     private static final class Orders implements SubmarineOutput {
         TorpedoLaunchCommand shot;
+        Waypoint goal;
         double rudder, throttle;
+        @Override public void publishStrategicWaypoint(Waypoint waypoint, Purpose purpose) { goal = waypoint; }
         @Override public void launchTorpedo(TorpedoLaunchCommand command) { shot = command; }
         @Override public void setRudder(double value) { assertTrue(Math.abs(value) <= 1); rudder = value; }
         @Override public void setSternPlanes(double value) { assertTrue(Math.abs(value) <= 1); }
