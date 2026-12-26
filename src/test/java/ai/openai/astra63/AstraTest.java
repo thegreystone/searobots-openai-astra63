@@ -83,6 +83,26 @@ class AstraTest {
     }
 
     @Test
+    void sendsOneSeekerBeforeCrossingARecentSonarShadow() {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
+        sub.onTick(new Sounding(3200, List.of(), 8, -80, List.of(), 960), orders);
+        assertNull(orders.shot);
+        sub.onTick(new Sounding(3500, List.of(), 8, -80, List.of(), 1050), orders);
+        assertEquals(Purpose.EVADE, orders.purpose);
+        assertEquals(new Vec3(0, 3800, -80), Mission.decode(orders.shot.missionData()).position());
+        sub.onTick(new Sounding(4000, List.of(), 7, -80, List.of(), 1200), orders);
+        assertEquals(1, orders.shots);
+
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
+        sub.onTick(new Sounding(5000, List.of(), 8, -80, List.of(), 1500), orders);
+        assertEquals(1, orders.shots);
+    }
+
+    @Test
     void conservesOnlyAfterBothBoatsEscapeASalvo() {
         assertEquals(1, shotsOnSecondApproach(true));
         assertEquals(2, shotsOnSecondApproach(false));
@@ -276,7 +296,11 @@ class AstraTest {
     }
 
     private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo, double depth,
-            List<SonarContact> sonarContacts) implements SubmarineInput {
+            List<SonarContact> sonarContacts, double north) implements SubmarineInput {
+        Sounding(long tick, List<SonarContact> returns, int ammo, double depth, List<SonarContact> sounds) {
+            this(tick, returns, ammo, depth, sounds, 0);
+        }
+
         Sounding(long tick, List<SonarContact> returns) {
             this(tick, returns, 8);
         }
@@ -291,7 +315,7 @@ class AstraTest {
 
         @Override public double deltaTimeSeconds() { return 0.02; }
         @Override public SubmarineState self() {
-            return new SubmarineState(Pose.at(0, 0, depth, 0), Velocity.ZERO, 1000, ammo);
+            return new SubmarineState(Pose.at(0, north, depth, 0), Velocity.ZERO, 1000, ammo);
         }
         @Override public EnvironmentSnapshot environment() {
             return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());

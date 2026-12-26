@@ -153,6 +153,15 @@ public final class Astra implements SubmarineController {
             // Pursue a running contact before it has room to turn back on us.
             if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
             attack(now, state, mark, range, out);
+        } else if (age > 16 && age < 90 && range > 950 && range < 2800
+                && state.torpedoesRemaining() >= 4 && now - lastShot > 320
+                && now >= threatUntil && Math.abs(wrap(bearing(state.pose().position(), mark)
+                        - state.pose().heading())) < 1.2) {
+            // Probe a nearby sonar shadow before crossing it. The seeker
+            // can regain line of sight while the boat turns away from danger.
+            salvo = 0;
+            burst = 1;
+            launch(now, state, mark, v.scale(Math.max(0, 1 - age / 60)), out);
         }
         if (age > 25 && range < 300) contact = null;
         return mark;
@@ -248,14 +257,19 @@ public final class Astra implements SubmarineController {
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
         if (now - lastShot < (burst == 3 ? 5.5 : 8) || now < withdrawUntil) return;
-        out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
-        out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
         // One weapon can force a fast boat to turn away. Keep enough
         // for a close salvo when it next turns in to attack.
         if (salvo == 0) {
             boolean probe = outranSalvo && range > 3000;
             burst = range < 2300 ? 3 : probe ? 1 : 2;
         }
+        launch(now, state, mark, v, out);
+    }
+
+    private void launch(double now, SubmarineState state, Vec3 mark, Vec3 v, SubmarineOutput out) {
+        double heading = bearing(state.pose().position(), mark);
+        out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
+        out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
         lastShot = now;
         salvo++;
         fired++;

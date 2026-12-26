@@ -63,7 +63,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   At short range it fires three shots in quick succession. Later attacks take account of
   target motion, remaining sea room and weapon endurance. After both boats escape a
   long exchange, Astra can send one weapon at long range and save three for a close salvo.
-  Closing weapon echoes trigger a withdrawal, followed by a turn and dive at close range.
+  When a contact disappears at close range, Astra can send one seeker ahead to check
+  the last estimated position. Closing weapon echoes trigger a withdrawal, followed
+  by a turn and dive at close range.
   Once its own weapons have run out of fuel, Astra can also start turning on hearing
   a seeker ping from the direction of a recently tracked contact.
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
