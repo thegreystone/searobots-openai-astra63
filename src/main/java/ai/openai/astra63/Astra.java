@@ -171,16 +171,22 @@ public final class Astra implements SubmarineController {
             // Pursue a running contact before it has room to turn back on us.
             if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
             attack(now, state, mark, range, out);
-        } else if (age > 16 && range > 950
-                && ((age < 90 && range < 2800) || (age < 130 && range < 3400 && v.length() < 11))
-                && state.torpedoesRemaining() >= 4 && now - lastShot > 320
-                && now >= threatUntil && Math.abs(wrap(bearing(state.pose().position(), mark)
-                        - state.pose().heading())) < 1.2) {
-            // Probe a nearby sonar shadow before crossing it. The seeker
-            // can regain line of sight while the boat turns away from danger.
-            salvo = 0;
-            burst = 1;
-            launch(now, state, mark, v.scale(Math.max(0, 1 - age / 60)), out);
+        } else if (age > 16 && range > 950 && state.torpedoesRemaining() >= 4
+                && now - lastShot > 320 && now >= threatUntil) {
+            Vec3 aim = mark;
+            boolean probe = (age < 90 && range < 2800) || (age < 130 && range < 3400 && v.length() < 11);
+            // A fast bow-on target can cover a kilometre in a sonar shadow.
+            // Let a single seeker check farther along that course.
+            if (!probe && age > COAST_SECONDS && v.dot(delta) < -9 * range) {
+                aim = mark.add(v.scale(Math.min(90, age - COAST_SECONDS)));
+                double estimate = aim.distanceTo(state.pose().position());
+                probe = estimate > 1100 && estimate < 3300;
+            }
+            if (probe && Math.abs(wrap(bearing(state.pose().position(), aim) - state.pose().heading())) < 1.2) {
+                salvo = 0;
+                burst = 1;
+                launch(now, state, aim, v.scale(Math.max(0, 1 - age / 60)), out);
+            }
         }
         if (age > 25 && range < 300) contact = null;
         return mark;

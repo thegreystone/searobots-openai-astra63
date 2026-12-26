@@ -117,6 +117,22 @@ class AstraTest {
     }
 
     @Test
+    void checksForAHeadOnContactBeyondTheNormalProjectionWindow() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        for (int i = 0; i <= 12; i++) {
+            sub.onTick(new Sounding(250 * i, List.of(echo(0, 7300 - 75 * i, -80))), orders);
+        }
+        assertNull(orders.shot);
+        sub.onTick(new Sounding(9000, List.of(), 8, -80, List.of(), 1500), orders);
+        assertEquals(1, orders.shots);
+        var aim = Mission.decode(orders.shot.missionData());
+        assertEquals(4600, aim.position().y(), 70);
+        assertEquals(0, aim.velocity().length());
+    }
+
+    @Test
     void canCompleteTheOpeningPairAfterQuickConfirmation() {
         for (int range : List.of(2600, 3100)) {
             var sub = new Astra();
