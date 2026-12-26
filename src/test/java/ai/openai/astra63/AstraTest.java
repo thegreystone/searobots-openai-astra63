@@ -238,11 +238,11 @@ class AstraTest {
 
     @Test
     void startsTheDiveEarlierAtSpeedAfterACloseOpeningSalvo() {
-        record Pursuit(long tick, double range, double speed, double depth) implements SubmarineInput {
+        record Pursuit(long tick, double range, double speed, double depth, int ammo) implements SubmarineInput {
             @Override public double deltaTimeSeconds() { return 0.02; }
             @Override public SubmarineState self() {
                 var velocity = new Velocity(new Vec3(0, speed, 0), Vec3.ZERO);
-                return new SubmarineState(Pose.at(0, 0, depth, 0), velocity, 1000, 5);
+                return new SubmarineState(Pose.at(0, 0, depth, 0), velocity, 1000, ammo);
             }
             @Override public EnvironmentSnapshot environment() {
                 return new EnvironmentSnapshot(SEA, List.of(), WORLD.currentField());
@@ -252,10 +252,11 @@ class AstraTest {
                         Double.NaN, depth, SonarContact.Classification.TORPEDO));
             }
         }
-        record Scenario(int range, int speed, int depth, boolean early) {}
-        for (var s : List.of(new Scenario(2100, 15, -35, true),
-                new Scenario(2430, 15, -35, true), new Scenario(2950, 15, -35, false),
-                new Scenario(2100, 9, -35, false), new Scenario(2100, 15, -10, false))) {
+        record Scenario(int range, int speed, int depth, int delay, boolean early) {}
+        for (var s : List.of(new Scenario(2100, 15, -35, 80, true),
+                new Scenario(2430, 15, -35, 80, true), new Scenario(2950, 15, -35, 80, false),
+                new Scenario(2100, 9, -35, 80, false), new Scenario(2100, 15, -10, 80, false),
+                new Scenario(2430, 15, -35, 220, false), new Scenario(2100, 15, -35, 220, true))) {
             var sub = new Astra();
             var orders = new Orders();
             sub.onMatchStart(WORLD);
@@ -264,10 +265,26 @@ class AstraTest {
                 sub.onTick(new Sounding(400 * i, List.of(echo(0, s.range(), -80)), 8 - i), orders);
             }
             assertEquals(shots, orders.shots);
-            sub.onTick(new Pursuit(4000, 490, s.speed(), s.depth()), orders);
-            sub.onTick(new Pursuit(4250, 430, s.speed(), s.depth()), orders);
+            int tick = s.delay() * 50;
+            sub.onTick(new Pursuit(tick, 490, s.speed(), s.depth(), 8 - shots), orders);
+            sub.onTick(new Pursuit(tick + 250, 430, s.speed(), s.depth(), 8 - shots), orders);
             assertEquals(Purpose.EVADE, orders.purpose);
             assertEquals(s.early() ? -145 : -35, orders.goal.z());
+        }
+
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        for (int i = 0; i < 4; i++) {
+            int tick = i * 15000;
+            int left = 8 - 2 * i;
+            var hull = List.of(echo(0, left == 2 ? 1800 : 2400, -80));
+            sub.onTick(new Sounding(tick, hull, left), orders);
+            sub.onTick(new Sounding(tick + 400, hull, left - 1), orders);
+            assertEquals(8 - left + 2, orders.shots);
+            sub.onTick(new Pursuit(tick + 4000, 490, 15, -35, left - 2), orders);
+            sub.onTick(new Pursuit(tick + 4250, 430, 15, -35, left - 2), orders);
+            assertEquals(i == 0 || i == 3 ? -145 : -35, orders.goal.z());
         }
     }
 

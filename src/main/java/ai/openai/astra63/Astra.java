@@ -300,11 +300,13 @@ public final class Astra implements SubmarineController {
             for (var point : weapons) previousRange = Math.min(previousRange, point.distanceTo(lastObserver));
             if (previousRange > nearest + 22) lastInbound = now;
         }
-        // Allow our weapons to clear, then give the helm more time to
-        // turn after a close opening or in the last few exchanges.
+        // Allow our weapons to clear before breaking. After a pair, a
+        // late arrival may be running out of fuel. Keep sprinting longer.
         double sinceLaunch = now - lastShot;
-        boolean opening = fired == 3 && burst == 3 || fired == 2 && burst == 2 && closeStart;
-        boolean breakEarly = (opening && sinceLaunch > 50 || fired >= 6 && sinceLaunch > 55)
+        boolean opening = fired == 3 && burst == 3
+                || fired == 2 && burst == 2 && closeStart && sinceLaunch < 185;
+        boolean breakEarly = (opening && sinceLaunch > 50
+                || in.self().torpedoesRemaining() == 0 && sinceLaunch > 55)
                 && sinceLaunch < 255 && in.self().surgeSpeed() > 12;
         // Skimming a shoal often prevents a dive. Save the turn for
         // the final approach if the helm has brought us near the surface.
