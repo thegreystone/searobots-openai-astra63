@@ -159,6 +159,20 @@ class AstraTest {
     }
 
     @Test
+    void slowContactAfterAConfirmedHitPermitsAnExtendedFollowUp() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        var blast = new ExplosionEvent(0, 4600, true, 10, true);
+        sub.onTick(new Sounding(10000, List.of(), 6, -80, List.of(), 0, List.of(blast)), orders);
+        assertEquals(2, orders.shots);
+        sub.onTick(new Sounding(20000, List.of(echo(0, 3900, -80)), 6), orders);
+        assertEquals(3, orders.shots);
+    }
+
+    @Test
     void reservesTheFinalPairInOpenWaterButCanStillCounterfire() {
         var sub = new Astra();
         sub.onMatchStart(WORLD);

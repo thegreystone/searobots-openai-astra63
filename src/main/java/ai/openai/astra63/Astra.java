@@ -283,7 +283,12 @@ public final class Astra implements SubmarineController {
         }
         // A proximity hit usually cuts the target's top speed nearly in half.
         // The next salvo can reach it before it can close to counterfire.
-        if (hit && now - lastShot > 100) launchRange = 3500;
+        if (hit && now - lastShot > 100) {
+            // With a confirmed hit, use the remaining endurance for an
+            // early finish if the target has little room or speed to escape.
+            double room = area.distanceToBoundary(mark.x(), mark.y());
+            launchRange = room < 1800 || v.length() < 6 ? 4020 : 3500;
+        }
         // Damage slows our escape. Attack from farther away when the
         // other boat is also too slow for a long chase.
         if (state.hp() < 700 && v.length() < 10) launchRange = Math.max(launchRange, 3150);
