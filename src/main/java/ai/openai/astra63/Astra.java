@@ -203,7 +203,11 @@ public final class Astra implements SubmarineController {
         } else if (age > 16 && range > 950 && state.torpedoesRemaining() >= 4
                 && now - lastShot > 320 && now >= threatUntil) {
             Vec3 aim = mark;
-            boolean probe = (age < 90 && range < 2800) || (age < 130 && range < 3400 && v.length() < 11);
+            // A damaged boat is slow to clear a shoal. Avoid starting a
+            // long blind pursuit until there is water above the tubes.
+            boolean deep = state.pose().position().z() < -12;
+            boolean probe = (age < 90 && range < 2800) ||
+                    ((deep || state.hp() >= 700) && age < 130 && range < 3400 && v.length() < 11);
             // A fast bow-on target can cover a kilometre in a sonar shadow.
             // Let a single seeker check farther along that course.
             if (!probe && age > COAST_SECONDS && v.dot(delta) < -9 * range) {

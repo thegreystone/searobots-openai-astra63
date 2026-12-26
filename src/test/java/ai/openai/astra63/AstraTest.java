@@ -103,6 +103,22 @@ class AstraTest {
     }
 
     @Test
+    void limitsLongBlindShotsOnADamagedBoatOverAShoal() {
+        record Scenario(int depth, int hp, boolean probe) {}
+        for (var s : List.of(new Scenario(-6, 350, false), new Scenario(-6, 950, true),
+                new Scenario(-30, 350, true))) {
+            var sub = new Astra();
+            var orders = new Orders();
+            sub.onMatchStart(WORLD);
+            sub.onTick(new Sounding(0, List.of(echo(0, 3800, -80))), orders);
+            sub.onTick(new Sounding(3000, List.of(), 8, s.depth(), List.of(), 700, List.of(), s.hp()), orders);
+            assertEquals(s.probe() ? 1 : 0, orders.shots);
+            sub.onTick(new Sounding(4400, List.of(), 8, s.depth(), List.of(), 1050, List.of(), s.hp()), orders);
+            assertEquals(1, orders.shots);
+        }
+    }
+
+    @Test
     void checksTheLastPositionOfAFastBoatOnlyFromCloseRange() {
         var sub = new Astra();
         var orders = new Orders();
