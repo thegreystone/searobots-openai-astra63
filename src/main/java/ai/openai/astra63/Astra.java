@@ -18,7 +18,7 @@ public final class Astra implements SubmarineController {
     private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
-    private boolean outranSalvo, hit, possibleHit;
+    private boolean outranSalvo, hit, possibleHit, closeStart;
     private double lastInbound;
 
     private List<Vec3> weapons;
@@ -41,7 +41,7 @@ public final class Astra implements SubmarineController {
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
         salvo = burst = 0;
-        outranSalvo = hit = possibleHit = false;
+        outranSalvo = hit = possibleHit = closeStart = false;
         lastInbound = -1000;
         patrol = null;
         patrolDeadline = 650;
@@ -265,12 +265,14 @@ public final class Astra implements SubmarineController {
             for (var point : weapons) previousRange = Math.min(previousRange, point.distanceTo(lastObserver));
             if (previousRange > nearest + 22) lastInbound = now;
         }
-        // Hold the turn and dive through several pings to build up angular speed.
-        // Allow extra turning room when a close encounter opens with
-        // a triple. Give outgoing weapons time to clear the boat.
-        boolean surprised = fired == 3 && burst == 3 && now - lastShot > 50
-                && now - lastShot < 255 && in.self().surgeSpeed() > 12;
-        if (nearest < (surprised ? 460 : 250) && now >= breakUntil && now - lastShot > 40) {
+        // After a close opening salvo give our weapons time to clear the
+        // boat, then start the break early while we still have speed.
+        boolean surprised = (fired == 3 && burst == 3 || fired == 2 && burst == 2 && closeStart)
+                && now - lastShot > 50 && now - lastShot < 255 && in.self().surgeSpeed() > 12;
+        // Skimming a shoal often prevents a dive. Save the turn for
+        // the final approach if the helm has brought us near the surface.
+        double trigger = surprised && here.z() < -27 ? 460 : 250;
+        if (nearest < trigger && now >= breakUntil && now - lastShot > 40) {
             var state = in.self();
             double side = wrap(state.pose().heading() - threatBearing);
             breakCourse = state.pose().heading() + Math.copySign(2.7, side);
@@ -347,6 +349,7 @@ public final class Astra implements SubmarineController {
         // for a close salvo when it next turns in to attack.
         if (salvo == 0) {
             boolean probe = outranSalvo && range > 3000;
+            if (fired == 0) closeStart = range < 2650;
             burst = range < 2300 ? 3 : probe ? 1 : 2;
         }
         launch(now, state, mark, v, out);

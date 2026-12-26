@@ -82,8 +82,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   course than Astra's normal 45-second estimate. If a close
   target reappears soon after the opening shot, Astra can complete the pair during
   the turn away. Closing weapon echoes trigger a withdrawal, followed by a turn
-  and dive at close range. After a close opening salvo of three, Astra starts the
-  dive at 460 metres instead of 250 if it still has enough speed to turn hard.
+  and dive at close range. After an opening salvo inside 2,650 metres, Astra can
+  start the dive at 460 metres instead of 250. It waits for the closer range
+  if it has lost speed or is skimming the surface over a shoal.
   Once its own weapons have run out of fuel, Astra can also start turning on hearing
   a seeker ping from the direction of a recently tracked contact.
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
