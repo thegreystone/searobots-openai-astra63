@@ -22,7 +22,7 @@ public final class Astra implements SubmarineController {
     private double lastInbound;
 
     private List<Vec3> weapons;
-    private Vec3 lastObserver;
+    private Vec3 lastObserver, launchEstimate;
     private double threatUntil, threatBearing, threatRange;
     private double breakUntil, breakCourse;
 
@@ -37,6 +37,7 @@ public final class Astra implements SubmarineController {
         contact = null;
         lastShot = -1000;
         lastObserver = Vec3.ZERO;
+        launchEstimate = null;
         fired = 0;
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
@@ -102,6 +103,9 @@ public final class Astra implements SubmarineController {
             if (point.targetSpeed() > 0) speed = point.targetSpeed();
             purpose = point.purpose();
         } else {
+            if (contact == null && now < threatUntil && state.torpedoesRemaining() > 0) {
+                counterAmbush(now, state, out);
+            }
             Vec3 mark = engage(now, state, out);
             if (now < threatUntil || now < breakUntil || (mark != null
                     && (now < withdrawUntil || now - lastShot < 50))) {
@@ -228,8 +232,39 @@ public final class Astra implements SubmarineController {
         return mark;
     }
 
+    // A pair of weapons arriving before the first hull echo gives us a
+    // direction to search. Aim the seekers behind the lead weapon without
+    // promoting this rough estimate to a sonar track.
+    private void counterAmbush(double now, SubmarineState state, SubmarineOutput out) {
+        if (fired == 0 && weapons.size() >= 2 && threatRange < 2400) {
+            var here = state.pose().position();
+            double range = threatRange + 560;
+            launchEstimate = new Vec3(here.x() + range * Math.sin(threatBearing),
+                    here.y() + range * Math.cos(threatBearing), -85);
+            burst = 2;
+            launch(now, state, launchEstimate, Vec3.ZERO, out);
+        } else if (fired == 1 && launchEstimate != null && now - lastShot >= 8 && now - lastShot < 15) {
+            launch(now, state, launchEstimate, Vec3.ZERO, out);
+        }
+    }
+
     private void earlyWarning(SubmarineInput in, Vec3 here, double now) {
-        if (now < threatUntil || contact == null || contact.age(now) > 15) return;
+        if (now < threatUntil) return;
+        if (contact == null) {
+            if (fired == 0) {
+                for (var echo : in.activeSonarReturns()) {
+                    if (echo.classification() == SonarContact.Classification.TORPEDO && echo.range() < 3000) {
+                        threatBearing = echo.bearing();
+                        threatRange = echo.range();
+                        threatUntil = now + 28;
+                        lastInbound = now;
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+        if (contact.age(now) > 15) return;
         if (fired == 0) {
             // The first weapon echo must be hostile. If turning to bring
             // the bow to bear would take too long, turn away immediately.

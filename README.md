@@ -95,7 +95,10 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   firing the last torpedo. Astra waits for the closer range
   if it has lost speed or is skimming the surface over a shoal.
   In the opening turn, if the other boat is behind the beam and Astra has yet to
-  fire, the first weapon echo is enough to trigger an escape. Once its own
+  fire, the first weapon echo is enough to trigger an escape. This also holds
+  when the launcher is hidden. Two weapon echoes before the first hull fix
+  can prompt a pair of seekers to search beyond the incoming weapons, without
+  treating that bearing as a confirmed submarine position. Once its own
   weapons have run out of fuel, Astra can also start turning on hearing
   a seeker ping from the direction of a recently tracked contact.
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear

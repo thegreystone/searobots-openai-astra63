@@ -480,6 +480,29 @@ class AstraTest {
     }
 
     @Test
+    void countersAPairOfIncomingWeaponsEvenIfTheLauncherIsHidden() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        var first = new SonarContact(0, 60, 2000, true, 23, 0.01, 30, 0, 1,
+                Double.NaN, -80, SonarContact.Classification.TORPEDO);
+        var second = new SonarContact(0.02, 60, 2100, true, 23, 0.01, 30, 0, 1,
+                Double.NaN, -80, SonarContact.Classification.TORPEDO);
+        sub.onTick(new Sounding(300, List.of(first)), orders);
+        assertEquals(Purpose.EVADE, orders.purpose);
+        assertEquals(0, orders.shots);
+        sub.onTick(new Sounding(550, List.of(first, second)), orders);
+        assertEquals(1, orders.shots);
+        String aim = orders.shot.missionData();
+        assertEquals(2560, Mission.decode(aim).position().y());
+        sub.onTick(new Sounding(950, List.of(), 7), orders);
+        assertEquals(2, orders.shots);
+        assertEquals(aim, orders.shot.missionData());
+        sub.onTick(new Sounding(1400, List.of(first, second), 6), orders);
+        assertEquals(2, orders.shots);
+    }
+
+    @Test
     void evadesAFirstWeaponEchoWhileTheTargetIsAbaftTheBeam() {
         var hull = echo(2.1, 3650, -80);
         var weapon = new SonarContact(2.05, 60, 3500, true, 23, 0.01, 60, 0, 1,
