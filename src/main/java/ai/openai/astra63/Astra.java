@@ -115,11 +115,16 @@ public final class Astra implements SubmarineController {
                 goal = mark.add(contact.velocity().scale(lead));
                 purpose = Purpose.INTERCEPT;
             } else {
-                if (fired == 0) search.survey(here, now);
+                // A missed salvo may drive a boat deep into a bay. Resume
+                // covering unseen water on long searches after combat.
+                // A damaged boat needs longer to finish a patrol leg.
+                double interval = state.hp() < 700 ? 1800 : 900;
+                boolean survey = fired == 0 || now - lastShot > interval;
+                if (survey) search.survey(here, now);
                 if (patrol == null) patrol = Vec3.ZERO;
                 if (here.horizontalDistanceTo(patrol) < 600 || now > patrolDeadline) {
                     // Sweep different sectors. Skip land and replace an unreachable goal.
-                    if (now > 1400 && fired == 0) {
+                    if (now > 1400 && survey) {
                         helm.coastalChart();
                         patrol = search.choose(here, now);
                         patrolDeadline = now + Math.clamp(here.horizontalDistanceTo(patrol) / 10 + 230, 480, 1000);

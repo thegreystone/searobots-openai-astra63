@@ -405,6 +405,33 @@ class AstraTest {
     }
 
     @Test
+    void resumesCoverageAfterALongGapEvenWithShotsAlreadyFired() {
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        sub.onTick(new Sounding(75000, List.of(), 6), orders);
+        var survey = new Search(WORLD);
+        var here = new Vec3(0, 0, -80);
+        survey.survey(here, 1500);
+        var site = survey.choose(here, 1500);
+        assertEquals(Purpose.PATROL, orders.purpose);
+        assertEquals(site.x(), orders.goal.x());
+        assertEquals(site.y(), orders.goal.y());
+
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        sub.onTick(new Sounding(75000, List.of(), 6, -80, List.of(), 0, List.of(), 27), orders);
+        assertEquals(Purpose.PATROL, orders.purpose);
+        assertNotEquals(site.x(), orders.goal.x());
+        sub.onTick(new Sounding(120000, List.of(), 6, -80, List.of(), 0, List.of(), 27), orders);
+        assertEquals(site.x(), orders.goal.x());
+        assertEquals(site.y(), orders.goal.y());
+    }
+
+    @Test
     void latePatrolPrioritizesWaterOutsideAllPreviousSonarSweeps() {
         var search = new Search(WORLD);
         // The northern half has had no coverage, while the water around

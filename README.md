@@ -82,7 +82,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
   line of sight to each part of the arena. If a patrol turns up no contacts, Astra aims
   for a position that lets it check water it hasn't seen recently. As the patrol
-  progresses, it gives more weight to areas that have never been in view.
+  progresses, it gives more weight to areas that have never been in view. The same
+  search resumes on patrol after 15 minutes without a shot. With less than 70%
+  hull strength, Astra allows twice as long for the slower return trip.
 * [Helm](src/main/java/ai/openai/astra63/Helm.java) uses the API path planner when land blocks
   a patrol leg. It projects the boat's motion up to 84 seconds ahead and checks for
   narrow peaks between depth samples along the bow's path. If the hull gets trapped,
