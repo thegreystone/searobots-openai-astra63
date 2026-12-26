@@ -113,6 +113,18 @@ class AstraTest {
     }
 
     @Test
+    void keepsPowerUntilClearOfBowEvenForCrossingTarget() {
+        var seeker = new AstraTorpedo();
+        var mission = new Mission(new Vec3(550, 0, -80), Vec3.ZERO);
+        seeker.onLaunch(new TorpedoLaunchContext(WORLD.config(), SEA, new Vec3(0, 0, -80), 0, 0,
+                mission.encode()));
+        var orders = new Fins();
+        seeker.onTick(new Pulse(List.of()), orders);
+        assertTrue(orders.rudder > 0);
+        assertEquals(1, orders.throttle);
+    }
+
+    @Test
     void seekerKeepsLauncherSeparateAcrossLossOfTarget() {
         var seeker = new AstraTorpedo();
         var location = new Vec3(0, 0, -80);
@@ -146,6 +158,19 @@ class AstraTest {
         @Override public void setSternPlanes(double value) { planes = value; }
         @Override public void setThrottle(double value) { throttle = value; }
         @Override public void publishTarget(double x, double y, double z) { aim = new Vec3(x, y, z); }
+    }
+
+    @Test
+    void searchChangesSectorsAfterAnUnreachableGoal() {
+        var search = new Search(WORLD);
+        var centre = new Vec3(0, 0, -30);
+        search.survey(centre, 1900);
+        var first = search.choose(centre, 2000);
+        var next = search.choose(centre, 2600);
+        assertTrue(first.horizontalDistanceTo(centre) > 1300);
+        assertTrue(next.horizontalDistanceTo(centre) > 1300);
+        assertTrue(first.horizontalDistanceTo(next) >= 1500);
+        assertTrue(WORLD.config().battleArea().distanceToBoundary(next.x(), next.y()) > 600);
     }
 
     @Test

@@ -15,7 +15,7 @@ public final class Astra implements SubmarineController {
     private Track contact;
     private Vec3 patrol;
     private double searchAngle, patrolDeadline;
-    private int sector;
+    private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
 
@@ -41,7 +41,7 @@ public final class Astra implements SubmarineController {
         salvo = burst = 0;
         patrol = null;
         patrolDeadline = 650;
-        sector = 0;
+        search = new Search(context);
         weapons = List.of();
         objectives.clear();
     }
@@ -97,12 +97,13 @@ public final class Astra implements SubmarineController {
                 goal = mark.add(contact.velocity().scale(lead));
                 purpose = Purpose.INTERCEPT;
             } else {
+                if (fired == 0) search.survey(here, now);
                 if (patrol == null) patrol = Vec3.ZERO;
                 if (here.horizontalDistanceTo(patrol) < 600 || now > patrolDeadline) {
                     // Sweep different sectors. Skip land and replace an unreachable goal.
-                    if (now > 950 && fired == 0) {
-                        patrol = sweep(in.environment().terrain(), here, depth);
-                        patrolDeadline = now + 450;
+                    if (now > 1400 && fired == 0) {
+                        patrol = search.choose(here, now);
+                        patrolDeadline = now + Math.clamp(here.horizontalDistanceTo(patrol) / 13 + 130, 300, 840);
                     } else {
                         double radius = area.extent() * 0.55;
                         for (int i = 0; i < 16; i++) {
@@ -121,24 +122,6 @@ public final class Astra implements SubmarineController {
         out.setStatus(purpose.name());
         out.publishStrategicWaypoint(new Waypoint(goal.x(), goal.y(), depth, true), purpose);
         helm.steer(in, out, now, bearing(here, goal), depth, speed);
-    }
-
-    // Repeated central transits cannot see into a bay hidden behind
-    // islands. Approach successive sectors from the outer ring instead.
-    private Vec3 sweep(TerrainMap terrain, Vec3 here, double depth) {
-        if (sector == 0) searchAngle = bearing(Vec3.ZERO, here);
-        for (int n = 0; n < 8; n++) {
-            double radius = sector++ % 16 < 8 ? 0.72 : 0.54;
-            searchAngle += 0.83;
-            for (int i = 0; i < 15; i++) {
-                double a = searchAngle + (i % 3 - 1) * 0.12;
-                double r = area.extent() * (radius + ((i / 3 + 1) / 2) * (i / 3 % 2 == 0 ? -0.08 : 0.08));
-                var point = new Vec3(r * Math.sin(a), r * Math.cos(a), depth);
-                if (terrain.elevationAt(point.x(), point.y()) < -95
-                        && area.distanceToBoundary(point.x(), point.y()) > 600) return point;
-            }
-        }
-        return Vec3.ZERO;
     }
 
     private boolean arrived(Vec3 p, StrategicWaypoint point) {

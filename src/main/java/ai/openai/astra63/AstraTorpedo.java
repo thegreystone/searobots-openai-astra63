@@ -62,7 +62,8 @@ public final class AstraTorpedo implements TorpedoController {
         out.setRudder(steer(yawError, rate.z(), 10, cruise));
         out.setSternPlanes(steer(pitch - pose.pitch() - 0.005, rate.y(), 6, cruise));
         // Tighten a turn after a miss, then accelerate once the nose is back on target.
-        boolean turn = Math.abs(yawError) > 1.25 && distance < 800 && in.speed() > 9;
+        // Get clear of the bow before slowing for a sharp turn.
+        boolean turn = elapsed > 12 && Math.abs(yawError) > 1.25 && distance < 800 && in.speed() > 9;
         out.setThrottle(turn ? 0 : 1);
         out.publishTarget(aim.x(), aim.y(), depth);
 
