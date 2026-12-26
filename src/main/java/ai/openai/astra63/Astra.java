@@ -258,6 +258,12 @@ public final class Astra implements SubmarineController {
             if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
         }
         if (outranSalvo && state.torpedoesRemaining() <= 3) launchRange = Math.min(launchRange, 2250);
+        // Closing further helps the final pair against a long stern chase.
+        // Take an earlier opportunity if the target is cornered or firing.
+        if (state.torpedoesRemaining() <= 2 && state.hp() > 900
+                && now >= threatUntil && area.distanceToBoundary(mark.x(), mark.y()) > 1000) {
+            launchRange = Math.min(launchRange, 2050);
+        }
         if (salvo > 0) launchRange = 4100;
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;

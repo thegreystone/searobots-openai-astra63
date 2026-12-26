@@ -119,6 +119,28 @@ class AstraTest {
     }
 
     @Test
+    void reservesTheFinalPairInOpenWaterButCanStillCounterfire() {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        var target = echo(0, 2600, -80);
+        sub.onTick(new Sounding(0, List.of(target), 2), orders);
+        assertNull(orders.shot);
+        // A boat pinned against the edge cannot run straight for long.
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(target), 2, -80, List.of(), 3700), orders);
+        assertEquals(1, orders.shots);
+
+        sub.onMatchStart(WORLD);
+        for (int i = 0; i < 2; i++) {
+            var torpedo = new SonarContact(0, 60, 2500 - i * 100, true, 23, 0.01, 50, 0, 1,
+                    Double.NaN, -80, SonarContact.Classification.TORPEDO);
+            sub.onTick(new Sounding(250 * i, List.of(target, torpedo), 2), orders);
+            assertEquals(1 + i, orders.shots);
+        }
+    }
+
+    @Test
     void conservesOnlyAfterBothBoatsEscapeASalvo() {
         assertEquals(1, shotsOnSecondApproach(true));
         assertEquals(2, shotsOnSecondApproach(false));
