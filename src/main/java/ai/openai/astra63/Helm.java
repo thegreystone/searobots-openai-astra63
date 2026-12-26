@@ -10,6 +10,7 @@ final class Helm {
     private final TerrainMap terrain;
     private final BattleArea area;
     private double nextPlan;
+    private double escapeCourse, nextEscape;
     private double course;
     private double floor;
     private boolean brake;
@@ -46,6 +47,55 @@ final class Helm {
             }
         }
         return via;
+    }
+
+    // A sprint straight away can leave no room near a headland or the
+    // arena edge. Compare both turns and score the run beyond the turn
+    // using the distance a pursuing weapon would have to cover.
+    double escape(SubmarineInput in, double now, double away, double range) {
+        if (now < nextEscape) return escapeCourse;
+        var state = in.self();
+        var pose = state.pose();
+        Vec3 p = pose.position(), drift = in.groundVelocity().subtract(state.velocity().linear());
+        double sx = Math.sin(away), sy = Math.cos(away);
+        double horizon = Math.clamp(range / 9, 60, 210);
+        double best = Double.NEGATIVE_INFINITY, result = away;
+        for (int i = -11; i <= 11; i++) {
+            double candidate = away + i * Math.PI / 24;
+            double x = p.x(), y = p.y(), h = pose.heading();
+            double rate = state.velocity().angular().z();
+            double score = -4 * Math.abs(i);
+            if (nextEscape > now - 6) score -= 70 * Math.abs(wrap(candidate - escapeCourse));
+            double speed = Math.max(1, state.surgeSpeed());
+            for (int t = 3; t <= horizon; t += 3) {
+                speed += (15 - speed) * 0.18;
+                double v2 = speed * speed;
+                double steady = rudder(wrap(candidate - h), rate) * 0.00809 * v2 / (1 + 0.05 * v2);
+                rate += 0.095 * (steady - rate);
+                h += 3 * rate;
+                double dx = Math.sin(h), dy = Math.cos(h);
+                x += 3 * (speed * dx + drift.x());
+                y += 3 * (speed * dy + drift.y());
+                double f = terrain.elevationAt(x + dx * 36, y + dy * 36);
+                double margin = area.distanceToBoundary(x, y);
+                if (f > -20 || margin < 130) {
+                    score -= 120 + (horizon - t) * 2;
+                    break;
+                }
+                if (margin < 500) score -= 6;
+                if (f > -60) score -= 5;
+            }
+            score += Math.hypot(x - p.x() + sx * range, y - p.y() + sy * range);
+            if (score > best) {
+                best = score;
+                result = candidate;
+            }
+        }
+        // Commit the direction of a near reversal for several seconds.
+        double error = wrap(result - pose.heading());
+        escapeCourse = pose.heading() + Math.clamp(error, -2.45, 2.45);
+        nextEscape = now + 5;
+        return escapeCourse;
     }
 
     void steer(SubmarineInput in, SubmarineOutput out, double now, double requested, double depth, double speed) {

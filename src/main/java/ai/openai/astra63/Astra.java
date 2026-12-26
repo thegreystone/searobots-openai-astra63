@@ -20,7 +20,7 @@ public final class Astra implements SubmarineController {
 
     private List<Vec3> weapons;
     private Vec3 lastObserver;
-    private double threatUntil, threatBearing;
+    private double threatUntil, threatBearing, threatRange;
     private double breakUntil, breakCourse;
 
     @Override public String name() { return "OpenAI Astra 6.3"; }
@@ -74,13 +74,9 @@ public final class Astra implements SubmarineController {
                     && (now < withdrawUntil || now - lastShot < 50))) {
                 double away = now < breakUntil ? breakCourse
                         : (now < threatUntil ? threatBearing : bearing(here, mark)) + Math.PI;
-                // When pointing straight at the threat, a small change in
-                // bearing can otherwise reverse the rudder on every update.
-                double heading = state.pose().heading();
-                double delta = wrap(away - heading);
-                if (Math.abs(delta) > 2.45 && now >= breakUntil) {
-                    double yaw = state.velocity().angular().z();
-                    away = heading + Math.copySign(2.4, Math.abs(yaw) > 0.006 ? yaw : delta);
+                if (now >= breakUntil) {
+                    double range = now < threatUntil ? threatRange : here.distanceTo(mark);
+                    away = helm.escape(in, now, away, range);
                 }
                 goal = here.add(new Vec3(1300 * Math.sin(away), 1300 * Math.cos(away), 0));
                 purpose = Purpose.EVADE;
@@ -151,7 +147,7 @@ public final class Astra implements SubmarineController {
                             && previous.distanceTo(lastObserver) > echo.range() + 22) {
                         threatBearing = echo.bearing();
                         threatUntil = now + 18;
-                        nearest = echo.range();
+                        threatRange = nearest = echo.range();
                         break;
                     }
                 }
