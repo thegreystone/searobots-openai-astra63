@@ -18,6 +18,8 @@ public final class Astra implements SubmarineController {
     private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
+    private boolean outranSalvo;
+    private double lastInbound;
 
     private List<Vec3> weapons;
     private Vec3 lastObserver;
@@ -39,6 +41,8 @@ public final class Astra implements SubmarineController {
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
         salvo = burst = 0;
+        outranSalvo = false;
+        lastInbound = -1000;
         patrol = null;
         patrolDeadline = 650;
         search = new Search(context);
@@ -59,6 +63,7 @@ public final class Astra implements SubmarineController {
         var here = state.pose().position();
         if (in.activeSonarCooldownTicks() == 0) out.activeSonarPing();
         listen(in, here, now);
+        earlyWarning(in, here, now);
 
         double speed = 15, depth = -30;
         Purpose purpose;
@@ -140,13 +145,38 @@ public final class Astra implements SubmarineController {
         out.publishContactEstimate(new ContactEstimate(mark.x(), mark.y(), 0.95, 1,
                 0.03 * range + age * 10, Math.atan2(v.x(), v.y()), v.length(), "Contact"));
         if (age < 9 && state.torpedoesRemaining() > 0) {
-            double opening = v.dot(delta) / Math.max(1, range);
+            double opening = v.dot(delta) / range;
+            // Only conserve ammunition after a long, unsuccessful exchange.
+            // High speed by itself is also common during a successful attack.
+            if (fired > 0 && now - lastShot < 300 && lastInbound > lastShot - 40
+                    && range > 7100 && opening > 10 && state.hp() > 900) outranSalvo = true;
             // Pursue a running contact before it has room to turn back on us.
             if (now - lastShot > 55 && opening > 7 && now > threatUntil + 25) withdrawUntil = 0;
             attack(now, state, mark, range, out);
         }
         if (age > 25 && range < 300) contact = null;
         return mark;
+    }
+
+    // Before the next exchange our own weapons have run out of fuel.
+    // A seeker ping on the tracked boat's bearing can give us a head
+    // start on the turn while we wait for two active range samples.
+    private void earlyWarning(SubmarineInput in, Vec3 here, double now) {
+        if (fired == 0 || now - lastShot < 315 || now < threatUntil || contact == null
+                || contact.age(now) > 15 || in.sonarContacts().isEmpty()) return;
+        var mark = contact.at(now);
+        double range = here.distanceTo(mark);
+        if (range < 2100 || range > 4300) return;
+        for (var sound : in.sonarContacts()) {
+            if (sound.classification() == SonarContact.Classification.TORPEDO
+                    && sound.signalExcess() > 45 && Math.abs(wrap(sound.bearing() - bearing(here, mark))) < 0.18) {
+                lastInbound = now;
+                threatBearing = sound.bearing();
+                threatRange = range;
+                threatUntil = now + 28;
+                return;
+            }
+        }
     }
 
     private void listen(SubmarineInput in, Vec3 here, double now) {
@@ -175,6 +205,13 @@ public final class Astra implements SubmarineController {
                 if (contact == null) contact = new Track(point, Vec3.ZERO, now);
                 contact.observe(point, echo.range(), now, false);
             }
+        }
+        if (nearest > 700 && nearest < 3200) {
+            // Two departing weapons can resemble one approaching echo.
+            // Require the closest contact in the group to be closing too.
+            double previousRange = Double.POSITIVE_INFINITY;
+            for (var point : weapons) previousRange = Math.min(previousRange, point.distanceTo(lastObserver));
+            if (previousRange > nearest + 22) lastInbound = now;
         }
         // Hold the turn and dive through several pings to build up angular speed.
         if (nearest < 250 && now >= breakUntil && now - lastShot > 40) {
@@ -206,13 +243,19 @@ public final class Astra implements SubmarineController {
             var coast = mark.add(v.scale(175));
             if (travel > 235 && area.distanceToBoundary(coast.x(), coast.y()) > 450) return;
         }
+        if (outranSalvo && state.torpedoesRemaining() <= 3) launchRange = Math.min(launchRange, 2250);
         if (salvo > 0) launchRange = 4100;
         double maxAngle = range < 3200 || salvo > 0 ? 2.45 : 1.55;
         if (range > launchRange || range < 180 || angle > maxAngle) return;
         if (now - lastShot < (burst == 3 ? 5.5 : 8) || now < withdrawUntil) return;
         out.publishFiringSolution(new FiringSolution(mark.x(), mark.y(), Math.atan2(v.x(), v.y()), v.length(), 0.9));
         out.launchTorpedo(new TorpedoLaunchCommand(heading, 0, 5, new Mission(mark, v).encode()));
-        if (salvo == 0) burst = range < 2300 ? 3 : 2;
+        // One weapon can force a fast boat to turn away. Keep enough
+        // for a close salvo when it next turns in to attack.
+        if (salvo == 0) {
+            boolean probe = outranSalvo && range > 3000;
+            burst = range < 2300 ? 3 : probe ? 1 : 2;
+        }
         lastShot = now;
         salvo++;
         fired++;

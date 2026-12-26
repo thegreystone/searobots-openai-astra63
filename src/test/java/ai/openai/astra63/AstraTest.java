@@ -83,6 +83,55 @@ class AstraTest {
     }
 
     @Test
+    void conservesOnlyAfterBothBoatsEscapeASalvo() {
+        assertEquals(1, shotsOnSecondApproach(true));
+        assertEquals(2, shotsOnSecondApproach(false));
+    }
+
+    private int shotsOnSecondApproach(boolean returnFire) {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        assertEquals(2, orders.shots);
+        if (returnFire) {
+            for (int i = 0; i < 2; i++) {
+                var weapon = new SonarContact(0, 60, 2400 - i * 115, true, 23, 0.01, 45, 0, 1,
+                        Double.NaN, -80, SonarContact.Classification.TORPEDO);
+                sub.onTick(new Sounding(2000 + i * 250, List.of(weapon), 6), orders);
+            }
+        }
+        for (int i = 0; i <= 12; i++) {
+            sub.onTick(new Sounding(9000 + i * 250, List.of(echo(0, 7150 + i * 75, -80)), 6), orders);
+        }
+        assertEquals(2, orders.shots);
+        for (int i = 0; i <= 24; i++) {
+            sub.onTick(new Sounding(20000 + i * 250, List.of(echo(0, 4400 - i * 75, -80)),
+                    8 - orders.shots), orders);
+        }
+        return orders.shots - 2;
+    }
+
+    @Test
+    void distantSeekerPingCanStartATurnWithoutForcingALongShot() {
+        var sub = new Astra();
+        sub.onMatchStart(WORLD);
+        var orders = new Orders();
+        sub.onTick(new Sounding(0, List.of(echo(0, 3600, -80))), orders);
+        sub.onTick(new Sounding(401, List.of(), 7), orders);
+        var contact = List.of(echo(0, 3950, -80));
+        var ping = new SonarContact(0, 75, 0, false, 15, 0.01, 0, Double.NaN, 0,
+                Double.NaN, Double.NaN, SonarContact.Classification.TORPEDO);
+        // The first signal could still be one of our own two weapons.
+        sub.onTick(new Sounding(10000, contact, 6, -80, List.of(ping)), orders);
+        assertEquals(Purpose.INTERCEPT, orders.purpose);
+        sub.onTick(new Sounding(16500, contact, 6, -80, List.of(ping)), orders);
+        assertEquals(Purpose.EVADE, orders.purpose);
+        assertEquals(2, orders.shots);
+    }
+
+    @Test
     void closesAtTargetDepthAfterFiringLastWeapon() {
         var sub = new Astra();
         sub.onMatchStart(WORLD);
@@ -226,14 +275,18 @@ class AstraTest {
                 Double.NaN, depth, SonarContact.Classification.SUBMARINE);
     }
 
-    private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo, double depth)
-            implements SubmarineInput {
+    private record Sounding(long tick, List<SonarContact> activeSonarReturns, int ammo, double depth,
+            List<SonarContact> sonarContacts) implements SubmarineInput {
         Sounding(long tick, List<SonarContact> returns) {
             this(tick, returns, 8);
         }
 
         Sounding(long tick, List<SonarContact> returns, int ammo) {
             this(tick, returns, ammo, -80);
+        }
+
+        Sounding(long tick, List<SonarContact> returns, int ammo, double depth) {
+            this(tick, returns, ammo, depth, List.of());
         }
 
         @Override public double deltaTimeSeconds() { return 0.02; }
@@ -247,10 +300,18 @@ class AstraTest {
 
     private static final class Orders implements SubmarineOutput {
         TorpedoLaunchCommand shot;
+        int shots;
         Waypoint goal;
+        Purpose purpose;
         double rudder, throttle;
-        @Override public void publishStrategicWaypoint(Waypoint waypoint, Purpose purpose) { goal = waypoint; }
-        @Override public void launchTorpedo(TorpedoLaunchCommand command) { shot = command; }
+        @Override public void publishStrategicWaypoint(Waypoint waypoint, Purpose purpose) {
+            goal = waypoint;
+            this.purpose = purpose;
+        }
+        @Override public void launchTorpedo(TorpedoLaunchCommand command) {
+            shot = command;
+            shots++;
+        }
         @Override public void setRudder(double value) { assertTrue(Math.abs(value) <= 1); rudder = value; }
         @Override public void setSternPlanes(double value) { assertTrue(Math.abs(value) <= 1); }
         @Override public void setThrottle(double value) { assertTrue(Math.abs(value) <= 1); throttle = value; }
