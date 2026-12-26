@@ -18,7 +18,7 @@ public final class Astra implements SubmarineController {
     private Search search;
     private double lastShot, withdrawUntil;
     private int salvo, fired, burst;
-    private boolean outranSalvo, hit;
+    private boolean outranSalvo, hit, possibleHit;
     private double lastInbound;
 
     private List<Vec3> weapons;
@@ -41,7 +41,7 @@ public final class Astra implements SubmarineController {
         breakUntil = breakCourse = 0;
         withdrawUntil = threatUntil = threatBearing = searchAngle = 0;
         salvo = burst = 0;
-        outranSalvo = hit = false;
+        outranSalvo = hit = possibleHit = false;
         lastInbound = -1000;
         patrol = null;
         patrolDeadline = 650;
@@ -65,7 +65,20 @@ public final class Astra implements SubmarineController {
         listen(in, here, now);
         earlyWarning(in, here, now);
         for (var blast : in.explosionEvents()) {
-            if (!blast.ownTorpedo() || !blast.submarineHit() || blast.rangeMetres() <= 200) continue;
+            if (!blast.ownTorpedo() || blast.rangeMetres() <= 200) continue;
+            if (!blast.submarineHit()) {
+                // A manual blast need not trip the proximity fuse. Compare
+                // its range and bearing with the recent track before
+                // assuming a grazing pass might have slowed the target.
+                if (contact != null && contact.age(now) < 12 && now - lastShot < 225) {
+                    var mark = contact.at(now);
+                    double r = blast.rangeMetres();
+                    double miss = Math.hypot(r - here.distanceTo(mark),
+                            r * wrap(blast.bearing() - bearing(here, mark)));
+                    if (miss < 55 + 0.035 * r) possibleHit = true;
+                }
+                continue;
+            }
             hit = true;
             // The explosion locates a hull even across an intervening ridge.
             // Discard the pre-impact velocity but keep a recent active fix.
@@ -303,8 +316,12 @@ public final class Astra implements SubmarineController {
                 && now >= threatUntil && area.distanceToBoundary(mark.x(), mark.y()) > 1000) {
             launchRange = Math.min(launchRange, 2050);
         }
+        // A grazing pass might have reduced the speed of a boat that
+        // previously outran our torpedoes. Allow a mid-range follow-up.
+        if (possibleHit && outranSalvo && state.torpedoesRemaining() <= 3 && now - lastShot > 100) {
+            launchRange = Math.max(launchRange, 2970);
+        }
         // A proximity hit usually cuts the target's top speed nearly in half.
-        // The next salvo can reach it before it can close to counterfire.
         if (hit && now - lastShot > 100) {
             // With a confirmed hit, use the remaining endurance for an
             // early finish if the target has little room or speed to escape.

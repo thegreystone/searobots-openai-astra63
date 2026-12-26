@@ -73,7 +73,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   After a confirmed proximity hit, Astra can fire from 3.5 km on the next approach.
   A slow boat or one close to the boundary has less room to escape, so Astra can try
   to finish it from 4 km. If sonar has lost the boat, the explosion bearing and range
-  give the next seeker a new starting position.
+  give the next seeker a new starting position. An early explosion near a recent
+  sonar fix suggests a possible grazing hit. In a long chase, this lets Astra
+  take its last salvo from up to 2,970 metres.
   When a contact disappears, Astra can send one seeker ahead to check the last
   estimated position. It gives a slower contact a longer search window. For a fast
   head-on approach, the seeker can check up to 90 seconds farther along the last

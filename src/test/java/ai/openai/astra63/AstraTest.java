@@ -295,6 +295,25 @@ class AstraTest {
     }
 
     @Test
+    void reservesTheFinalSalvoUnlessOurBlastWasNearTheContact() {
+        for (int miss : List.of(75, 600)) {
+            var sub = new Astra();
+            var orders = new Orders();
+            longExchange(sub, orders, true);
+            for (int pass = 1; pass <= 3; pass++) approach(sub, orders, pass);
+            assertEquals(5, orders.shots);
+            var event = new ExplosionEvent(0, 5500 + miss, true, 8, false);
+            sub.onTick(new Sounding(71000, List.of(echo(0, 5500, -80)), 3, -80,
+                    List.of(), 0, List.of(event)), orders);
+            // Enough evidence for a closer follow-up, never a confirmed hit at 3.5 km.
+            sub.onTick(new Sounding(80000, List.of(echo(0, 3300, -80)), 3), orders);
+            assertEquals(5, orders.shots);
+            sub.onTick(new Sounding(82000, List.of(echo(0, 2900, -80)), 3), orders);
+            assertEquals(miss == 75 ? 6 : 5, orders.shots);
+        }
+    }
+
+    @Test
     void aSlowTargetOnTheNextPassAllowsAnEarlierPair() {
         for (int seconds : List.of(240, 365, 600)) {
             var sub = new Astra();
