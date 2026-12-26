@@ -424,6 +424,22 @@ class AstraTest {
     }
 
     @Test
+    void checksNarrowPeaksBetweenBowSamples() {
+        int n = 81;
+        for (int column : List.of(40, 46)) {
+            double[] heights = new double[n * n];
+            java.util.Arrays.fill(heights, -100);
+            heights[40 * n + column] = -3;
+            // The first vertex sits 8 m to starboard and 44 m ahead.
+            var rock = new TerrainMap(heights, n, n, -392, -356, 10);
+            var helm = new Helm(new MatchContext(WORLD.config(), rock, List.of(), WORLD.currentField()));
+            var orders = new Orders();
+            helm.steer(new Sounding(0, List.of(), 8, -30), orders, 0, 0, -30, 15);
+            assertEquals(column == 40 ? -1 : 1, orders.throttle);
+        }
+    }
+
+    @Test
     void backsOutWithReversedRudderWhenTheBowIsBlocked() {
         // A shelf immediately north of the stopped boat leaves no safe forward turn.
         int n = 81;

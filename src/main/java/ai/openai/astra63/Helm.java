@@ -152,6 +152,24 @@ final class Helm {
         return Math.clamp(2.2 * (error - Math.copySign(stop, yaw)) - 9 * yaw, -LIMIT, LIMIT);
     }
 
+    // A single high vertex in the bilinear height map can lie between
+    // samples even on a short step. Check the strip swept by the bow.
+    private boolean rock(double x, double y, double dx, double dy) {
+        double step = terrain.getCellSize();
+        int col = (int) Math.round((x - terrain.getOriginX()) / step);
+        int row = (int) Math.round((y - terrain.getOriginY()) / step);
+        int radius = Math.min(8, (int) Math.ceil(25 / step));
+        for (int i = row - radius; i <= row + radius; i++) {
+            for (int j = col - radius; j <= col + radius; j++) {
+                if (terrain.elevationAtGrid(j, i) <= -13) continue;
+                double sx = terrain.getOriginX() + step * j - x;
+                double sy = terrain.getOriginY() + step * i - y;
+                if (Math.abs(sx * dy - sy * dx) < 15 && Math.abs(sx * dx + sy * dy) < 18) return true;
+            }
+        }
+        return false;
+    }
+
     private void plan(SubmarineState state, double requested, Vec3 current, double now) {
         var pose = state.pose();
         var p = pose.position();
@@ -212,7 +230,8 @@ final class Helm {
                 double margin = area.distanceToBoundary(x, y);
                 if (s <= 46) high = Math.max(high, f);
                 double maxFloor = ascending ? Math.min(-16, p.z() + 3.8 * Math.max(0, s - delay) - 13) : -16;
-                boolean blocked = f > maxFloor || margin < (coastal ? 52 : 90);
+                boolean blocked = f > maxFloor || margin < (coastal ? 52 : 90)
+                        || (s <= 25 && rock(bowX, bowY, dx, dy));
                 if (s <= 30 && blocked) unsafe = true;
                 if (blocked) {
                     cost += (90 - s) * 100;
