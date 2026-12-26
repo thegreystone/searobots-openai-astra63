@@ -87,7 +87,9 @@ start at zero. Elapsed time is the decision tick divided by 50 and rounded down 
   start the dive at 460 metres instead of 250. The same applies to late salvos
   with two torpedoes or fewer left in reserve. It waits for the closer range
   if it has lost speed or is skimming the surface over a shoal.
-  Once its own weapons have run out of fuel, Astra can also start turning on hearing
+  In the opening turn, if the other boat is behind the beam and Astra has yet to
+  fire, the first weapon echo is enough to trigger an escape. Once its own
+  weapons have run out of fuel, Astra can also start turning on hearing
   a seeker ping from the direction of a recently tracked contact.
 * [Search](src/main/java/ai/openai/astra63/Search.java) records when Astra last had a clear
   line of sight to each part of the arena. When a damaged enemy disappears behind

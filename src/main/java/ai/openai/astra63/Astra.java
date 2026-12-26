@@ -221,12 +221,27 @@ public final class Astra implements SubmarineController {
         return mark;
     }
 
-    // Before the next exchange our own weapons have run out of fuel.
-    // A seeker ping on the tracked boat's bearing can give us a head
-    // start on the turn while we wait for two active range samples.
     private void earlyWarning(SubmarineInput in, Vec3 here, double now) {
-        if (fired == 0 || now - lastShot < 315 || now < threatUntil || contact == null
-                || contact.age(now) > 15 || in.sonarContacts().isEmpty()) return;
+        if (now < threatUntil || contact == null || contact.age(now) > 15) return;
+        if (fired == 0) {
+            // The first weapon echo must be hostile. If turning to bring
+            // the bow to bear would take too long, turn away immediately.
+            if (now < 70 && !weapons.isEmpty() && contact.age(now) < 9) {
+                var target = contact.at(now);
+                double from = bearing(here, target);
+                double distance = here.distanceTo(target);
+                if (distance < 4200 && Math.abs(wrap(from - in.self().pose().heading())) > 1.55) {
+                    lastInbound = now;
+                    threatBearing = from;
+                    threatRange = distance;
+                    threatUntil = now + 28;
+                }
+            }
+            return;
+        }
+        // After our weapons run out of fuel, a seeker ping on the
+        // tracked boat's bearing also gives us a head start on the turn.
+        if (now - lastShot < 315 || in.sonarContacts().isEmpty()) return;
         var mark = contact.at(now);
         double range = here.distanceTo(mark);
         if (range < 2100 || range > 4300) return;

@@ -403,6 +403,26 @@ class AstraTest {
     }
 
     @Test
+    void evadesAFirstWeaponEchoWhileTheTargetIsAbaftTheBeam() {
+        var hull = echo(2.1, 3650, -80);
+        var weapon = new SonarContact(2.05, 60, 3500, true, 23, 0.01, 60, 0, 1,
+                Double.NaN, -80, SonarContact.Classification.TORPEDO);
+        var sub = new Astra();
+        var orders = new Orders();
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(0, List.of(hull)), orders);
+        assertEquals(Purpose.INTERCEPT, orders.purpose);
+        sub.onTick(new Sounding(250, List.of(hull, weapon)), orders);
+        assertEquals(Purpose.EVADE, orders.purpose);
+        assertNull(orders.shot);
+
+        sub.onMatchStart(WORLD);
+        sub.onTick(new Sounding(250, List.of(echo(0, 3900, -80), weapon)), orders);
+        assertEquals(Purpose.INTERCEPT, orders.purpose);
+        assertNull(orders.shot);
+    }
+
+    @Test
     void distantSeekerPingCanStartATurnWithoutForcingALongShot() {
         var sub = new Astra();
         sub.onMatchStart(WORLD);
