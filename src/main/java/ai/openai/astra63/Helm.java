@@ -122,6 +122,15 @@ final class Helm {
                 double f = Math.max(terrain.elevationAt(bowX, bowY),
                         Math.max(terrain.elevationAt(bowX - dy * width, bowY + dx * width),
                                 terrain.elevationAt(bowX + dy * width, bowY - dx * width)));
+                if (s <= 25 && f > -75) {
+                    // Resolve narrow rocks between adjacent samples only
+                    // within the region where braking is still an option.
+                    for (double side = -width; side <= width; side += 9) {
+                        double sx = bowX + dy * side, sy = bowY - dx * side;
+                        f = Math.max(f, terrain.elevationAt(sx, sy));
+                        f = Math.max(f, terrain.elevationAt(sx - speed * dx, sy - speed * dy));
+                    }
+                }
                 double margin = area.distanceToBoundary(x, y);
                 if (s <= 46) high = Math.max(high, f);
                 if (s <= 30 && (f > -16 || margin < 90)) unsafe = true;
