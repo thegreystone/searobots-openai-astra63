@@ -5,6 +5,7 @@ import se.hirt.searobots.api.Vec3;
 
 /** Fits ground motion to recent active fixes. Contract the window as the sonar range improves. */
 final class Track {
+    static final double COAST_SECONDS = 45;
     private record Fix(double time, Vec3 point, double sigma) {}
 
     private final Fix[] samples = new Fix[36];
@@ -62,7 +63,7 @@ final class Track {
     }
 
     Vec3 at(double time) {
-        return position.add(motion.scale(Math.min(45, time - epoch)));
+        return position.add(motion.scale(Math.min(COAST_SECONDS, time - epoch)));
     }
 
     double age(double time) {
